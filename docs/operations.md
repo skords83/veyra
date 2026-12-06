@@ -31,3 +31,11 @@ gh workflow run checks.yml --ref main
 ```
 
 Der Eintrag erscheint, sobald der Workflow mit `workflow_dispatch` auf dem Default-Branch liegt. Nach erfolgreicher Integration veröffentlicht ein manueller Lauf auf `main` im Repository `skords83/veyra` das AMD64-Image auf GHCR mit `latest` und dem laufbezogenen SHA-Tag. Die Veröffentlichung benötigt nur im Publish-Job Schreibrechte für Packages. Der Build-Workflow **Docker Image CI** erstellt ein lokales Testimage auf dem Runner. Für GHCR ist **Inventory checks** zuständig. Beide Workflows führen keine Bereitstellung aus.
+
+## Upgrade auf Meilenstein 3
+
+Beim Start führt die API Migration `002_device_inventory` aus. Sie ergänzt die Tabellen für Geräteschlüssel und Messprotokoll sowie das Feld `legacy_condition`. Bisherige Werte wie `Neu` und `Angebrochen` werden vereinheitlicht. Andere nichtleere Freitextwerte erscheinen als früherer Eintrag in der Spulenansicht. Eine Spule mit dem früheren Text „Archiviert“ bleibt im bisherigen Bestandsstatus. Gewichte und NFC-Zuordnungen werden bei der Migration nicht geändert.
+
+Sichere die Datenbank vor dem Upgrade. Starte die alte und neue Anwendungsversion nicht gleichzeitig gegen dieselbe Datenbank. Die neuen Tabellen sind additiv. Für eine Rückkehr zum exakten Zustand vor der Normalisierung ist das Backup vor dem Upgrade maßgeblich. Eine Rücksicherung dieses Backups enthält nur die Daten bis zum Sicherungszeitpunkt.
+
+Vergleiche bei einer Probe-Wiederherstellung zusätzlich Messstatus, Spulenreferenz, bestätigte Restmenge und Schlüsselwiderrufe. Bei SQLite kann die laufende Datenbank mit der SQLite-Backup-API konsistent gesichert werden. Die Integrationstests öffnen eine wiederhergestellte Datei und prüfen Protokoll und Bestand.

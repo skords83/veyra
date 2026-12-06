@@ -106,6 +106,16 @@ jobs:
           python -m pip install playwright==1.56.0
           python -m playwright install --with-deps chromium
           python tests/browser_smoke.py
+      - name: Device simulator smoke test
+        env:
+          POSTGRES_PASSWORD: local_ci_only
+        run: |
+          credentials=$(docker compose exec -T api python -m app.device_keys create ci-scale)
+          device_id=$(sed -n 's/^Geräte-ID: //p' <<< "$credentials")
+          key=$(sed -n 's/^Geräteschlüssel: //p' <<< "$credentials")
+          echo "::add-mask::$key"
+          VEYRA_DEVICE_KEY="$key" python tests/device_smoke.py
+          docker compose exec -T api python -m app.device_keys revoke "$device_id"
       - name: Backup and restore
         env:
           POSTGRES_PASSWORD: local_ci_only
@@ -114,10 +124,16 @@ jobs:
           docker compose exec -T db createdb -U veyra veyra_restore
           docker compose exec -T db pg_restore --exit-on-error --single-transaction \
             -U veyra -d veyra_restore < /tmp/veyra-ci.dump
-          query='SELECT count(*), count(deleted_at) FROM spools'
+          query="SELECT count(*), count(deleted_at) FROM spools;
+                 SELECT m.status, m.gross_weight_g, m.tare_weight_g, m.proposed_remaining_weight_g,
+                        previous_remaining_weight_g, s.remaining_weight_g, s.condition, n.uid,
+                        k.revoked_at IS NOT NULL
+                 FROM device_measurements m JOIN spools s ON s.id = m.spool_id
+                 JOIN nfc_assignments n ON n.id = m.assignment_id
+                 JOIN device_keys k ON k.id = m.device_id ORDER BY m.status"
           original=$(docker compose exec -T db psql -U veyra -d veyra -Atc "$query")
           restored=$(docker compose exec -T db psql -U veyra -d veyra_restore -Atc "$query")
-          test "$original" = "6|1"
+          test "$original" = "$(printf '%s\n' '7|1' 'confirmed|850|200|650|900|650|unbekannt|D0FF|t' 'discarded|850|200|650||650|unbekannt|D0FF|t')"
           test "$original" = "$restored"
       - name: Compose logs
         if: failure()

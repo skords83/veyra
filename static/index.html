@@ -11,54 +11,57 @@
 <body>
   <header class="top"><div class="shell bar">
     <a class="brand" href="/">Veyra<span>.</span></a>
-    <nav aria-label="Bereiche"><a href="#bestand">Bestand</a><a href="#katalog">Katalog</a></nav>
+    <nav aria-label="Bereiche">
+      <a href="#bestand" aria-current="page">Meine Spulen</a>
+      <a href="#katalog">Filamentkatalog</a>
+    </nav>
   </div></header>
   <main class="shell">
     <header class="intro">
-      <div><h1>Filamentbestand</h1><p id="summary" class="muted" aria-live="polite">Bestand wird geladen …</p></div>
-      <a class="button primary" href="#katalog">＋ Spulen erfassen</a>
+      <div><h1 id="view-heading" tabindex="-1">Meine Spulen</h1><p id="summary" class="muted" aria-live="polite">Bestand wird geladen …</p></div>
+      <a id="capture" class="button primary" href="#katalog">＋ Spulen erfassen</a>
     </header>
     <p id="stock-notice" class="status notice" role="status"></p>
-    <div class="layout">
-      <section id="bestand" class="panel" aria-labelledby="stock-heading">
-        <h2 id="stock-heading">Meine Spulen</h2>
-        <form id="stock-controls">
-          <label>Bestand durchsuchen<input name="q" type="search" placeholder="Filament, Lagerort, Zustand …"></label>
-          <div class="fields">
-            <label>Ansicht<select name="view"><option value="active">Aktiver Bestand</option><option value="archive">Archiv</option></select></label>
-            <label>Sortieren nach<select name="sort">
-              <option value="updated_at">Zuletzt geändert</option><option value="brand">Hersteller</option>
-              <option value="material">Material</option><option value="remaining_weight_g">Restmenge ↓</option>
+    <section id="stock-view" class="panel" aria-labelledby="view-heading">
+      <form id="stock-controls">
+        <label>Bestand durchsuchen<input name="q" type="search" placeholder="Filament, Lagerort, Zustand …"></label>
+        <div class="fields">
+          <label>Ansicht<select name="view"><option value="active">Aktiver Bestand</option><option value="archive">Archiv</option></select></label>
+          <label>Sortieren nach<select name="sort">
+            <option value="updated_at">Zuletzt geändert</option><option value="brand">Hersteller</option>
+            <option value="material">Material</option><option value="remaining_weight_g">Restmenge ↓</option>
+          </select></label>
+        </div>
+        <details>
+          <summary>Filter</summary>
+          <div class="stock-filters">
+            <label>Hersteller<select name="brand" data-filter></select></label>
+            <label>Material<select name="material" data-filter></select></label>
+            <label>Farbe<select name="color" data-filter></select></label>
+            <label>Lagerort<select name="location" data-filter></select></label>
+            <label>Zustand<select name="condition" data-filter>
+              <option value="">Alle</option><option value="value:neu">Neu</option>
+              <option value="value:angebrochen">Angebrochen</option><option value="value:unbekannt">Unbekannt</option>
             </select></label>
           </div>
-          <details>
-            <summary>Filter</summary>
-            <div class="stock-filters">
-              <label>Hersteller<select name="brand" data-filter></select></label>
-              <label>Material<select name="material" data-filter></select></label>
-              <label>Farbe<select name="color" data-filter></select></label>
-              <label>Lagerort<select name="location" data-filter></select></label>
-              <label>Zustand<select name="condition" data-filter></select></label>
-            </div>
-          </details>
-        </form>
-        <p id="stock-count" class="muted" role="status"></p>
-        <div id="stock" class="spool-grid" aria-busy="true"><p class="muted">Spulen werden geladen …</p></div>
-      </section>
-      <section id="katalog" class="panel" aria-labelledby="catalog-heading">
-        <div class="section-head"><h2 id="catalog-heading">Katalog</h2><button id="manual" type="button">＋ Filament</button></div>
-        <form id="search">
-          <label>Filament suchen<input name="q" type="search" maxlength="200" placeholder="Hersteller, Material, Farbe …"></label>
-          <div class="fields">
-            <label>Material<input name="material" maxlength="100" placeholder="Alle Materialien"></label>
-            <label>Quelle<select name="source"><option value="">Alle Quellen</option><option value="ofd">Open Filament Database</option><option value="manual">Manuell</option><option value="local">Lokale Ergänzung</option></select></label>
-          </div>
-          <button type="submit">Suchen</button>
-        </form>
-        <div id="catalog" aria-live="polite"><p class="muted">Katalog wird geladen …</p></div>
-        <div id="pagination" class="actions" hidden><button id="previous">Zurück</button><button id="next">Weiter</button></div>
-      </section>
-    </div>
+        </details>
+      </form>
+      <p id="stock-count" class="muted" role="status"></p>
+      <div id="stock" class="spool-grid" aria-busy="true"><p class="muted">Spulen werden geladen …</p></div>
+    </section>
+    <section id="catalog-view" class="panel" aria-labelledby="view-heading" hidden>
+      <div class="section-head"><button id="manual" type="button">＋ Filament</button></div>
+      <form id="search">
+        <label>Filament suchen<input name="q" type="search" maxlength="200" placeholder="Hersteller, Material, Farbe …"></label>
+        <div class="fields">
+          <label>Material<input name="material" maxlength="100" placeholder="Alle Materialien"></label>
+          <label>Quelle<select name="source"><option value="">Alle Quellen</option><option value="ofd">Open Filament Database</option><option value="manual">Manuell</option><option value="local">Lokale Ergänzung</option></select></label>
+        </div>
+        <button type="submit">Suchen</button>
+      </form>
+      <div id="catalog" aria-live="polite"><p class="muted">Katalog wird geladen …</p></div>
+      <div id="pagination" class="actions" hidden><button id="previous">Zurück</button><button id="next">Weiter</button></div>
+    </section>
     <footer>Filamentdaten aus der <a href="https://openfilamentdatabase.org/">Open Filament Database</a> · <a href="/ofd-license">MIT-Lizenz</a></footer>
   </main>
   <dialog id="product-dialog" aria-labelledby="product-heading">
@@ -86,9 +89,13 @@
         <label>Gemessene Restmenge (g)<input name="remaining_weight_g" type="number" step="any" min="0" placeholder="Unbekannt"></label>
         <label>Leergewicht (g)<input name="tare_weight_g" type="number" step="any" min="0"></label>
         <label>Lagerort<input name="location" maxlength="120" value="Regal"></label>
-        <label>Zustand<input name="condition" maxlength="60"></label>
+        <label>Zustand<select name="condition">
+          <option value="unbekannt">Unbekannt</option><option value="neu">Neu</option>
+          <option value="angebrochen">Angebrochen</option>
+        </select></label>
         <label>Anzahl<input name="quantity" type="number" min="1" max="100" required value="1"></label>
       </div>
+      <p id="legacy-condition" class="muted" hidden></p>
       <p id="inventory-status" class="status" role="status"></p>
       <div class="actions"><button type="button" data-close>Schließen</button><button class="primary">Speichern</button></div>
     </form>
