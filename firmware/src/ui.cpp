@@ -1,14 +1,21 @@
 #include "connection.hpp"
 #include "ui.hpp"
+#include "panel_geometry.h"
+#include "geometry/circle_mask.h"
 
 #include <lvgl.h>
 #include <cstdio>
 #include <cstring>
 
 extern "C" {
-extern const lv_font_t veyra_latin_18;
-extern const lv_font_t veyra_latin_22;
-extern const lv_font_t veyra_latin_28;
+extern const lv_font_t veyra_panel_18;
+extern const lv_font_t veyra_panel_22;
+extern const lv_font_t veyra_panel_28;
+extern const lv_font_t veyra_panel_36;
+extern const lv_font_t veyra_panel_48;
+extern const lv_font_t veyra_panel_latin_18;
+extern const lv_font_t veyra_panel_latin_22;
+extern const lv_font_t veyra_panel_latin_28;
 }
 
 namespace veyra {
@@ -22,9 +29,9 @@ constexpr uint32_t muted = 0xbdb1a4;
 constexpr uint32_t accent = 0xffad68;
 constexpr uint32_t success = 0xa8cc9c;
 
-lv_font_t font18 = lv_font_montserrat_18;
-lv_font_t font22 = lv_font_montserrat_22;
-lv_font_t font28 = lv_font_montserrat_28;
+lv_font_t font18 = veyra_panel_18;
+lv_font_t font22 = veyra_panel_22;
+lv_font_t font28 = veyra_panel_28;
 
 struct Field {
     const char *name;
@@ -44,6 +51,7 @@ Field fields[] = {
 lv_obj_t *home;
 lv_obj_t *settings;
 lv_obj_t *editor;
+lv_obj_t *diagnostics;
 lv_obj_t *homeStatus;
 lv_obj_t *settingsStatus;
 lv_obj_t *fieldLabels[4];
@@ -179,12 +187,12 @@ void refreshStatus(lv_timer_t *) {
 
 void buildHome() {
     home = surface(nullptr, 0, 0, 0, 0, background, 0);
-    label(home, "Veyra", 32, 24, &lv_font_montserrat_36, accent);
+    label(home, "Veyra", 32, 24, &veyra_panel_36, accent);
     button(home, "Einstellungen", 570, 23, 198, 56, false, showSettings);
 
     auto *weight = surface(home, 32, 104, 455, 259, panel, 18);
     label(weight, "Gewicht", 25, 24, &font22, muted);
-    label(weight, "-- g", 25, 83, &lv_font_montserrat_48);
+    label(weight, "-- g", 25, 83, &veyra_panel_48);
     label(weight, "Wägesensor noch nicht aktiv", 25, 201, &font18, muted);
 
     auto *nfc = surface(home, 505, 104, 263, 259, panel, 18);
@@ -199,9 +207,95 @@ void buildHome() {
 #endif
 }
 
+// Draw in native screen pixels. Inclusive LVGL coordinates make 100 pixels
+// span x..x+99; no object padding, layout or transforms affect these shapes.
+void drawDiagnostics(lv_event_t *event) {
+    auto *layer = lv_event_get_layer(event);
+    auto rect = [layer](int x, int y, int w, int h, uint32_t color, int radius = 0) {
+        lv_draw_rect_dsc_t dsc;
+        lv_draw_rect_dsc_init(&dsc);
+        dsc.bg_color = lv_color_hex(color);
+        dsc.bg_opa = LV_OPA_COVER;
+        dsc.radius = radius;
+        lv_area_t area = {x, y, x + w - 1, y + h - 1};
+        lv_draw_rect(layer, &dsc, &area);
+    };
+    for (int x = 0; x < 800; x += 20) rect(x, 0, 1, 480, edge);
+    for (int y = 0; y < 480; y += 20) rect(0, y, 800, 1, edge);
+    // Outer boundary exposes cropping at all four edges.
+    rect(0, 0, 800, 1, muted);
+    rect(0, 479, 800, 1, muted);
+    rect(0, 0, 1, 480, muted);
+    rect(799, 0, 1, 480, muted);
+    rect(140, 160, 100, 100, ink);
+    rect(300, 160, geometry::horizontal(100), 100, ink);
+    rect(460, 160, 100, 100, accent, LV_RADIUS_CIRCLE);
+    static const lv_image_dsc_t circle = [] {
+        lv_image_dsc_t image{};
+        image.header.magic = LV_IMAGE_HEADER_MAGIC;
+        image.header.cf = LV_COLOR_FORMAT_A8;
+        image.header.w = circleWidth;
+        image.header.h = circleHeight;
+        image.header.stride = circleWidth;
+        image.data_size = sizeof(circleMask);
+        image.data = circleMask;
+        return image;
+    }();
+    lv_draw_image_dsc_t image;
+    lv_draw_image_dsc_init(&image);
+    image.src = &circle;
+    image.recolor = lv_color_hex(accent);
+    lv_area_t circleArea = {620, 160, 620 + circleWidth - 1, 259};
+    lv_draw_image(layer, &image, &circleArea);
+    rect(80, 100, 601, 1, ink);
+    rect(80, 100, 1, 301, ink);
+    for (int offset = 0; offset <= 600; offset += 10)
+        rect(80 + offset, 100, 1, offset % 100 == 0 ? 14 : 6, ink);
+    for (int offset = 0; offset <= 300; offset += 10)
+        rect(80, 100 + offset, offset % 100 == 0 ? 14 : 6, 1, ink);
+}
+
+void showDiagnostics(lv_event_t *) {
+    if (!diagnostics) {
+        diagnostics = surface(nullptr, 0, 0, 0, 0, background, 0);
+        lv_obj_add_event_cb(diagnostics, drawDiagnostics, LV_EVENT_DRAW_MAIN, nullptr);
+        label(diagnostics, "Displaydiagnose", 32, 24, &font28);
+        button(diagnostics, "Zurück", 630, 22, 138, 52, false,
+               [](lv_event_t *) { lv_screen_load(settings); });
+        for (int offset = 0; offset <= 600; offset += 100) {
+            char text[8];
+            snprintf(text, sizeof(text), "%d", offset);
+            label(diagnostics, text, 80 + offset - 8, 76, &font18);
+        }
+        for (int offset = 0; offset <= 300; offset += 100) {
+            char text[8];
+            snprintf(text, sizeof(text), "%d", offset);
+            label(diagnostics, text, 32, 100 + offset, &font18);
+        }
+        label(diagnostics, "Original", 140, 128, &font18);
+        label(diagnostics, "Korrigiert", 300, 128, &font18);
+        label(diagnostics, "Original", 460, 128, &font18);
+        label(diagnostics, "Korrigiert", 620, 128, &font18);
+        label(diagnostics, "100 x 100 px", 132, 274, &font18);
+        char dimensions[32];
+        snprintf(dimensions, sizeof(dimensions), "%d x 100 px", geometry::horizontal(100));
+        label(diagnostics, dimensions, 292, 274, &font18);
+        label(diagnostics, "100 x 100 px", 452, 274, &font18);
+        label(diagnostics, dimensions, 612, 274, &font18);
+        label(diagnostics, "18 px ÄÖÜ äöü ß", 132, 320, &font18);
+        label(diagnostics, "22 px AV Wä", 360, 320, &font22);
+        label(diagnostics, "28 px Äöß", 570, 320, &font28);
+        char factor[80];
+        snprintf(factor, sizeof(factor), "800 x 480 | X-Faktor %.5f | Raster 20 px", geometry::xFactor);
+        label(diagnostics, factor, 132, 370, &font18);
+        label(diagnostics, "Formen am Display messen. Hardwareprüfung ausstehend.", 100, 426, &font18);
+    }
+    lv_screen_load(diagnostics);
+}
+
 void buildSettings() {
     settings = surface(nullptr, 0, 0, 0, 0, background, 0);
-    label(settings, "Einstellungen", 32, 24, &lv_font_montserrat_36);
+    label(settings, "Einstellungen", 32, 24, &veyra_panel_36);
     button(settings, "Zurück", 630, 22, 138, 52, false, showHome);
     for (size_t i = 0; i < sizeof(fields) / sizeof(fields[0]); ++i) {
         auto *row = button(settings, fields[i].name, 32, 91 + i * 66,
@@ -220,6 +314,7 @@ void buildSettings() {
 #else
     const char *action = "Speichern und testen";
 #endif
+    button(settings, "Displaydiagnose", 32, 408, 230, 54, false, showDiagnostics);
     button(settings, action, 484, 408, 284, 54, true, testConnection);
 }
 
@@ -254,6 +349,7 @@ void buildEditor() {
     lv_obj_set_style_bg_color(keyboard, lv_color_hex(0x30251d), items | LV_STATE_PRESSED);
     lv_obj_set_style_text_color(keyboard, lv_color_hex(accent), items | LV_STATE_CHECKED);
     lv_obj_set_style_text_color(keyboard, lv_color_hex(ink), LV_PART_ITEMS);
+    lv_obj_set_style_text_font(keyboard, &font18, LV_PART_ITEMS);
     lv_obj_set_style_border_width(keyboard, 0, LV_PART_ITEMS);
     lv_keyboard_set_textarea(keyboard, editorInput);
     lv_obj_add_event_cb(keyboard, [](lv_event_t *) { closeEditor(true); }, LV_EVENT_READY, nullptr);
@@ -262,9 +358,9 @@ void buildEditor() {
 }
 
 void showInterface() {
-    font18.fallback = &veyra_latin_18;
-    font22.fallback = &veyra_latin_22;
-    font28.fallback = &veyra_latin_28;
+    font18.fallback = &veyra_panel_latin_18;
+    font22.fallback = &veyra_panel_latin_22;
+    font28.fallback = &veyra_panel_latin_28;
     buildHome();
     buildSettings();
     buildEditor();

@@ -54,6 +54,114 @@ pio device monitor -d firmware --port /dev/ttyACM0 --baud 115200
 
 Der Demo-Build nutzt dieselbe Anzeige und Touch-Eingabe. **Verbindung simulieren** wechselt zwischen Erfolg, abgelehntem Schlüssel und nicht erreichbarem WLAN. Demo-Eingaben bleiben flüchtig. WLAN und TLS sind im Demo-Build deaktiviert. Für diesen Modus beim Flashen `waveshare_lcd7_demo` auswählen.
 
+## Physische Displaygeometrie (Korrektur 4.1)
+
+Die Hardwaremessung bestätigt nichtquadratische Pixel: horizontal 300 px = 58 mm,
+vertikal 300 px = 54 mm; Verhältnis 1,0741, gemessener Gegenfaktor 0,9310.
+Verwendet wird wie festgelegt der panelspezifische theoretische Faktor **0,92939**.
+Er steht ausschließlich in `include/panel_geometry.h`. Die native Auflösung bleibt
+**800 × 480**, RGB-Timing und Touchkoordinaten bleiben unverändert.
+
+### Umsetzung und Reproduktion
+
+`scripts/generate_geometry.py` erzeugt die eingecheckten Assets in `src/geometry/`
+aus den unkomprimierten A4-Tabellen von LVGL **9.3.0** und den vorhandenen deutschen
+Fallback-Tabellen. Es sind keine zusätzlichen Python-Pakete nötig:
+
+~~~bash
+python firmware/scripts/generate_geometry.py
+python firmware/scripts/generate_geometry.py --check
+~~~
+
+Standardquelle ist `.pio/libdeps/waveshare_lcd7_demo/lvgl` nach dem PlatformIO-Build;
+bei Bedarf `--lvgl <Pfad>` angeben. Nach Änderung des zentralen Faktors **neu erzeugen**.
+Compile-Time-Prüfungen verhindern einen Build mit einem abweichenden Asset-Faktor;
+CI prüft zusätzlich bytegenaue Reproduzierbarkeit.
+
+- Alle verwendeten Größen (18, 22, 28, 36, 48 px), Tastaturzeichen und die deutschen
+  Fallbacks (18, 22, 28 px) verwenden denselben Faktor. Die Glyphenkonturen werden
+  horizontal mit flächengewichteter Abtastung neu gerastert. Beide Boundingbox-Kanten
+  einschließlich X-Offset werden transformiert; Zeichenbreiten und Kerningklassenwerte
+  werden in den vorhandenen 1/16-Pixel-Einheiten skaliert. Höhe, Y-Offset und Grundlinie
+  bleiben erhalten. Die Font-Namen der abgeleiteten Assets beginnen mit `veyra_panel`.
+- Der korrigierte Diagnosekreis verwendet eine vorberechnete, 4×4-antialiasierte
+  **93 × 100 A8-Maske (9.300 Bytes im Flash)**. Ein schmales LVGL-Rechteck mit
+  `LV_RADIUS_CIRCLE` wäre eine Kapsel und deshalb keine passende Ellipse.
+- Bildschirmflächen, Panels, Buttons, Einstellungszeilen und Tastatur behalten Position,
+  Breite und Touchfläche. Dekorative Eckenradien bleiben native LVGL-Radien; sie sind
+  keine maßhaltigen Kreisbögen. Weitere maßhaltige Icons/Kreise müssen künftig ebenfalls
+  korrigierte Assets nutzen. Die aktuelle Oberfläche enthält außerhalb der Diagnose
+  keine eigenständigen Kreisformen.
+- Keine Laufzeit-Schrifttransformation, kein Canvas und kein zusätzlicher Vollbildpuffer.
+  Der 96-KiB-LVGL-Pool, der partielle 51.200-Byte-Zeichenpuffer sowie RGB- und Bounce-Puffer
+  bleiben unverändert. Die generierten Tabellen liegen im Flash; LVGL nutzt seine
+  bestehenden Glyphen-Zeichenpuffer und Caches.
+
+Die Bitmap-Rasterung und ganzzahlige Pixelpositionen begrenzen die Genauigkeit;
+100 × 100 wird zu 93 × 100 px. Die gemessene und theoretische Korrektur unterscheiden
+sich leicht. Die ursprünglichen Zeichensätze und Fallback-Grenzen bleiben erhalten:
+Kerning zwischen unterschiedlichen Fonts wird durch LVGL nicht ergänzt. Änderungen
+an Glyphenkonturen sind bei kleinen Schriftgraden auf dem Gerät visuell zu prüfen.
+Montserrat und FontAwesome-Schriftglyphen stammen aus den fixierten LVGL-Quellen;
+Lizenztexte: [Montserrat OFL](src/fonts/Montserrat-OFL.txt),
+[FontAwesome OFL](src/fonts/FontAwesome-LICENSE.txt), [LVGL MIT](src/fonts/LVGL-LICENSE.txt).
+
+### Diagnose und Hardwareabnahme — ausstehend
+
+In beiden Firmwarevarianten: **Einstellungen → Displaydiagnose**. Vier Formen werden
+nebeneinander angezeigt, jeweils bei y=160…259:
+
+| Form | Native Pixelgrenzen | Außenmaß |
+| --- | --- | --- |
+| Originalquadrat | x=140…239 | 100 × 100 px |
+| Korrigiertes Quadrat | x=300…392 | 93 × 100 px |
+| Originalkreis | x=460…559 | 100 × 100 px |
+| Korrigierter Kreis | x=620…712 | 93 × 100 px |
+
+Raster (20 px), Skalen (Teilstriche 10 px) und Außenrahmen bleiben unkorrigierte
+Pixelreferenzen. Die Schriftproben zeigen korrigierte Zeichen einschließlich Umlauten.
+Zurück erhält den Einstellungsentwurf; die Diagnose verändert keine Geräteeinstellungen.
+
+**Die korrigierte Firmware ist noch nicht auf dem realen Waveshare-Display geprüft.**
+Auf Hardware Breite/Höhe beider Quadrate und Kreise in mm vergleichen, Schriftbild
+inklusive Umlauten/Tastatur beurteilen, alle Ränder auf Abschneiden prüfen und
+Startansicht → Einstellungen → Diagnose → Zurück → Editor → Tastatur → Übernehmen/
+Abbrechen testen. Bildstabilität unter WLAN-Last und Laufzeit-Speicherreserve sind
+weiterhin am Gerät zu prüfen. Hosttests ersetzen weder GT911- noch Panelmessungen.
+
+### Automatisierte Verifikation
+
+~~~bash
+pio run -d firmware -e waveshare_lcd7 -e waveshare_lcd7_demo
+python firmware/scripts/generate_geometry.py --check
+cmake -S firmware/tests/host -B /tmp/veyra-display-host
+cmake --build /tmp/veyra-display-host -j 4
+ctest --test-dir /tmp/veyra-display-host --output-on-failure
+~~~
+
+Der Hosttest rendert dieselbe UI mit LVGL 9.3.0, RGB565, 96-KiB-Pool und partiellem
+Zeichenpuffer. Er prüft die vier tatsächlichen Formgrenzen, Raster, Schriftmetriken,
+Kerning und Fallback-Schriften, zehn Diagnosewechsel ohne Speicherverlust nach
+Cache-Aufwärmung, Editor-Abbruch und Demo-Verbindung per Pointer-Ereignissen.
+`diagnostics.ppm` im Testverzeichnis dient zur Sichtprüfung. Ein vollständiger
+Framebuffer existiert ausschließlich im Hosttest als Testausgabe.
+
+Am 06.12.2026 ausgeführt: beide PlatformIO-Varianten **erfolgreich**, Asset-Prüfung
+**erfolgreich**, CMake/CTest **1/1 bestanden**, `git diff --check` **erfolgreich**.
+Das gerenderte Diagnosebild wurde bei 800 × 480 visuell geprüft.
+
+| Speicherprüfung | Ergebnis |
+| --- | --- |
+| Produktionsbuild, statisches RAM / Flash | 48.620 / 1.724.850 Bytes |
+| Demobuild, statisches RAM / Flash | 46.580 / 1.521.078 Bytes |
+| Host-LVGL-Pool nach Navigation | 54.744 Bytes frei; Test verlangt mindestens 40 KiB |
+| Zehn Diagnosewechsel nach Cache-Aufwärmung | Gleiche freie Poolgröße vorher/nachher |
+
+Die PlatformIO-RAM-Angabe enthält keine dynamischen PSRAM-/Treiberallokationen.
+SDK-Warnungen zu fehlenden Feldinitialisierern und die Toolchain-Warnung zu
+`.note.GNU-stack` bleiben bestehen. Keine Hardwareprüfung oder Änderung am Backend
+bzw. produktiven Loki-Deployment wurde vorgenommen.
+
 ## Erstkonfiguration und Loki
 
 1. Einen Geräteschlüssel in der vorgesehenen Veyra-Instanz mit `python -m app.device_keys create 'Filamentwaage'` im API-Container provisionieren. Die [Geräte-API-Dokumentation](../docs/device-api.md) zeigt den vollständigen Compose-Befehl.
@@ -68,7 +176,7 @@ Der Test sendet `GET /api/devices/v1/measurements/00000000-0000-0000-0000-000000
 
 - WLAN läuft im Stationsmodus auf 2,4 GHz. SSID und Passwort werden manuell eingegeben. Die eingebaute Touch-Tastatur deckt die üblichen ASCII-Zeichen ab. WLAN-Enterprise, IPv6-Literale in der Serveradresse und ein Einrichtungsportal sind außerhalb dieses Meilensteins.
 - WLAN-Passwort und Geräteschlüssel werden verdeckt dargestellt und in der Standard-NVS-Partition gespeichert. Der Build aktiviert keine Flash-Verschlüsselung. Vor Abgabe des Geräts kann der Schlüssel serverseitig widerrufen und der Flash bewusst gelöscht werden.
-- Displayorientierung, Touch-Treffpunkte, Bildstabilität unter WLAN-Last, Stromversorgung, Wiederverbindung und TLS-Handshake sind auf der Waage zu prüfen. Für 4.1 stand kein reales Gerät zur Verfügung. Am besten zuerst den Demo-Build flashen und danach mit einem Testschlüssel den regulären Build prüfen.
+- Display und Touch des bisherigen Demo-Builds wurden inzwischen vom Nutzer auf Hardware bestätigt, mit der oben dokumentierten horizontalen Streckung. Physische Geometrie der korrigierten Firmware, Bildstabilität unter WLAN-Last, Wiederverbindung und TLS-Handshake bleiben auf der Waage zu prüfen.
 
 ## Verifikation in 4.1
 
