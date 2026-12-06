@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -11,6 +11,7 @@ from pydantic import Field, StringConstraints, field_validator, model_validator
 from .catalog import CATALOG, create_local_color, create_manual, matching_color, set_overrides
 from .db import Database, new_id, timestamp
 from .devices import device_router
+from .settings import INSTALLATION_OWNER, settings_router
 from .spools import Input, SPOOLS, TagCreate, link_nfc, require_spool
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -115,6 +116,7 @@ def create_app(database=None):
         return JSONResponse(status_code=422, content={"detail": details})
 
     app.include_router(device_router(database))
+    app.include_router(settings_router(database))
     app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 
     @app.get("/", include_in_schema=False)
@@ -136,15 +138,23 @@ def create_app(database=None):
 
     @app.get("/products")
     def products(
+        response: Response,
         q: str = Query("", max_length=200),
         brand: str = Query("", max_length=150),
         material: str = Query("", max_length=100),
         source: Literal["", "manual", "ofd", "local"] = "",
         limit: int = Query(30, ge=1, le=100),
         offset: int = Query(0, ge=0),
+        scope: Literal["all", "preferred"] = "all",
+        include_total: bool = False,
     ):
-        query = f"WITH catalog AS ({CATALOG}) SELECT * FROM catalog WHERE 1=1"
-        args = []
+        query = """SELECT catalog.*, pm.manufacturer_id IS NOT NULL AS preferred
+                   FROM catalog LEFT JOIN preferred_manufacturers pm
+                   ON pm.manufacturer_id = catalog.manufacturer_id AND pm.settings_owner = ?
+                   WHERE 1=1"""
+        args = [INSTALLATION_OWNER]
+        if scope == "preferred" and not q.strip():
+            query += " AND pm.manufacturer_id IS NOT NULL"
         for term in q.lower().split():
             query += """ AND LOWER(brand || ' ' || name || ' ' ||
                 COALESCE(material, '') || ' ' || COALESCE(color_name, '')) LIKE ? ESCAPE '!'"""
@@ -154,7 +164,28 @@ def create_app(database=None):
                 query += f" AND LOWER({field}) = ?"
                 args.append(value.strip().lower())
         with database.connect() as db:
-            return db.all(query + " ORDER BY brand, name, color_name, id LIMIT ? OFFSET ?", (*args, limit, offset))
+            order = "brand, name, color_name, id"
+            base = f"WITH catalog AS ({CATALOG})"
+            if include_total:
+                rows = db.all(
+                    f"""{base}, matches AS ({query}),
+                        page AS (SELECT * FROM matches ORDER BY {order} LIMIT ? OFFSET ?),
+                        totals AS (SELECT COUNT(*) AS result_total FROM matches)
+                        SELECT page.*, totals.result_total FROM totals LEFT JOIN page ON 1=1 ORDER BY {order}""",
+                    (*args, limit, offset),
+                )
+                response.headers["X-Total-Count"] = str(rows[0]["result_total"])
+                for row in rows:
+                    del row["result_total"]
+                rows = [row for row in rows if row["id"] is not None]
+            else:
+                rows = db.all(f"{base} {query} ORDER BY {order} LIMIT ? OFFSET ?", (*args, limit, offset))
+            for row in rows:
+                if include_total:
+                    row["preferred"] = bool(row["preferred"])
+                else:
+                    del row["preferred"]
+            return rows
 
     @app.post("/products", status_code=201)
     def create_product(data: ProductCreate):

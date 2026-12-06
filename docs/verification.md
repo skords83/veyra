@@ -39,3 +39,9 @@ Der Stand verwendet die FastAPI- und Compose-Grundidee des vorhandenen Prototyps
 - `python -m unittest discover -s tests -v` bestand lokal mit sieben SQLite-Tests. Der neue Test prüft ungültige Gewichte, unbekannte Restmenge, 0 g, getrennte Spulen derselben Variante, Archivierung und erhaltene NFC-Zuordnungen.
 - `python tests/browser_smoke.py` bestand mit Chromium gegen eine temporäre SQLite-Instanz mit OFD-Fixture bei 390 und 1440 Pixeln. Geprüft wurden erfolgreiche Dialogabschlüsse, ein offener Dialog bei API-Validierungsfehlern, Schutz vor erneutem Submit während einer laufenden Anfrage, Bestandsfilter, absteigende Restmengen, Archivansicht sowie die bestehende Strecke für lokale Farbvarianten.
 - `node --check static/app.js`, `actionlint` und `git diff --check` bestanden. PostgreSQL 17, Docker Compose und Backup-Wiederherstellung werden im GitHub-Actions-Lauf geprüft.
+
+## Meilenstein 3.1
+
+- `/tmp/veyra-color-env/bin/python -m unittest discover -s tests -v` bestand lokal mit 13 SQLite-Integrationstests. Enthalten sind Mehrfachauswahl, Entfernen, Ablehnung ungültiger Kennungen ohne Teiländerung, ein Neustart des App-Lebenszyklus, OFD- und lokale Katalogeinträge, globale Suche in Kombination mit Filtern sowie Trefferzahlen über mehrere Seiten.
+- `VEYRA_BROWSER_URL=http://127.0.0.1:18787 VEYRA_CHROMIUM_PATH=/usr/bin/chromium /tmp/veyra-color-env/bin/python tests/browser_smoke.py` bestand lokal mit dem vollständigen OFD-Snapshot `dataset-v2026.12.04` in SQLite. Die neue Strecke prüft Einstellungen und Katalog bei 390, 800 und 1440 Pixeln, einschließlich Browserwechsel, Historie, Suche, Katalogumschaltung, Paginierung und horizontalem Überlauf.
+- `node --check static/app.js` und `git diff --check` bestanden. Der bestehende GitHub-Actions-Workflow prüft zusätzlich PostgreSQL 17 und die Präferenzen nach einem Neustart beider Compose-Dienste. Der Geräte-Simulator und die Backup-Prüfung bleiben Teil desselben Laufs.

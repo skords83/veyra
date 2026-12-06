@@ -54,6 +54,12 @@ jobs:
                                              "initial_weight_g": 1000, "quantity": 2}).encode())
           with urlopen(request, timeout=10) as response:
               Path("/tmp/veyra-ci-spools.json").write_text(json.dumps(json.load(response)["ids"]))
+          preferences = {"manufacturer_ids": [product["manufacturer_id"]]}
+          request = Request(base + "/settings/filament-brands", method="PUT",
+                            headers={"Content-Type": "application/json"},
+                            data=json.dumps(preferences).encode())
+          assert json.load(urlopen(request, timeout=10)) == preferences
+          Path("/tmp/veyra-ci-preferences.json").write_text(json.dumps(preferences))
           PY
           docker compose stop api
           docker compose restart db
@@ -68,6 +74,8 @@ jobs:
           assert len(ids) == 2
           spools = json.load(urlopen("http://127.0.0.1:8787/spools", timeout=10))
           assert {spool["id"] for spool in spools} == ids
+          preferences = json.load(urlopen("http://127.0.0.1:8787/settings/filament-brands", timeout=10))
+          assert preferences == json.loads(Path("/tmp/veyra-ci-preferences.json").read_text())
           PY
       - name: Import the complete pinned OFD snapshot
         env:

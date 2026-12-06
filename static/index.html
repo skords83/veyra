@@ -14,6 +14,7 @@
     <nav aria-label="Bereiche">
       <a href="#bestand" aria-current="page">Meine Spulen</a>
       <a href="#katalog">Filamentkatalog</a>
+      <a href="#einstellungen">Einstellungen</a>
     </nav>
   </div></header>
   <main class="shell">
@@ -50,17 +51,39 @@
       <div id="stock" class="spool-grid" aria-busy="true"><p class="muted">Spulen werden geladen …</p></div>
     </section>
     <section id="catalog-view" class="panel" aria-labelledby="view-heading" hidden>
-      <div class="section-head"><button id="manual" type="button">＋ Filament</button></div>
+      <div class="section-head catalog-head">
+        <div class="catalog-scope" role="group" aria-label="Katalogansicht">
+          <button type="button" data-scope="preferred" aria-pressed="false">Meine Marken</button>
+          <button type="button" data-scope="all" aria-pressed="false">Alle Hersteller</button>
+        </div>
+        <button id="manual" type="button">＋ Filament</button>
+      </div>
       <form id="search">
         <label>Filament suchen<input name="q" type="search" maxlength="200" placeholder="Hersteller, Material, Farbe …"></label>
         <div class="fields">
+          <label>Hersteller<input name="brand" maxlength="150" placeholder="Alle Hersteller"></label>
           <label>Material<input name="material" maxlength="100" placeholder="Alle Materialien"></label>
           <label>Quelle<select name="source"><option value="">Alle Quellen</option><option value="ofd">Open Filament Database</option><option value="manual">Manuell</option><option value="local">Lokale Ergänzung</option></select></label>
         </div>
         <button type="submit">Suchen</button>
       </form>
+      <p id="catalog-count" class="muted" role="status"></p>
       <div id="catalog" aria-live="polite"><p class="muted">Katalog wird geladen …</p></div>
       <div id="pagination" class="actions" hidden><button id="previous">Zurück</button><button id="next">Weiter</button></div>
+    </section>
+    <section id="settings-view" class="panel" aria-labelledby="view-heading" hidden>
+      <section class="settings-section" aria-labelledby="brand-settings-heading">
+        <h2 id="brand-settings-heading">Meine Filamentmarken</h2>
+        <p class="muted">Wähle die Hersteller für deine Katalog-Startansicht.</p>
+        <p id="brand-settings-notice" class="status" role="status"></p>
+        <form id="brand-settings" hidden>
+          <div id="selected-brands" class="brand-buttons" role="group" aria-label="Ausgewählte Hersteller"></div>
+          <label>Hersteller suchen<input id="brand-search" type="search" autocomplete="off"></label>
+          <div id="brand-options" class="brand-buttons" role="group" aria-label="Passende Hersteller"></div>
+          <p id="brand-options-note" class="muted" role="status"></p>
+          <div class="actions"><button id="save-brands" class="primary" type="submit" disabled>Speichern</button></div>
+        </form>
+      </section>
     </section>
     <footer>Filamentdaten aus der <a href="https://openfilamentdatabase.org/">Open Filament Database</a> · <a href="/ofd-license">MIT-Lizenz</a></footer>
   </main>
