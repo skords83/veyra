@@ -104,3 +104,17 @@ footer { margin: 1.5rem 0 2rem; font-size: .85rem; }
 .weight { font-weight: 650; }
 .spool-actions { justify-content: start; gap: .4rem; }
 .spool-actions button { min-height: 2.5rem; padding: .4rem .55rem; font-size: .82rem; }
+
+.catalog-head { flex-wrap: wrap; }
+.catalog-scope, .brand-buttons { display: flex; flex-wrap: wrap; gap: .45rem; }
+.catalog-scope button[aria-pressed="true"], .brand-buttons button[aria-pressed="true"],
+#selected-brands button { color: var(--accent); background: #30251d; border-color: #966137; }
+#catalog-count, #brand-options-note, .catalog-membership { font-size: .85rem; }
+.catalog-membership { color: var(--muted); }
+.settings-section { max-width: 44rem; display: grid; gap: .75rem; }
+#selected-brands { padding-bottom: .75rem; border-bottom: 1px solid var(--edge); }
+.brand-buttons button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+#brand-options-note:empty { display: none; }
+@media (min-width: 650px) {
+  #search .fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

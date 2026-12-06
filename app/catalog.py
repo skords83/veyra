@@ -10,7 +10,7 @@ def effective(field, original):
     )
 
 
-CATALOG = """SELECT v.id, v.source, v.filament_id, m.name AS line_brand,
+CATALOG = """SELECT v.id, v.source, v.filament_id, m.id AS manufacturer_id, m.name AS line_brand,
     p.name AS line_name, p.material AS line_material, """ + ", ".join(
     effective(field, original) for field, original in zip(
         FIELDS, ("m.name", "p.name", "p.material", "v.color_name", "v.color_hex")

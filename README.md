@@ -40,6 +40,14 @@ docker compose run --rm --no-deps -T -v "$snapshot:/snapshot:ro" api \
 
 Die Vorschau benötigt das durch den App-Start angelegte Schema. Der Import gibt einen JSON-Bericht mit Abdeckung, neuen, aktualisierten und unveränderten Varianten sowie Einträgen zur Prüfung aus. Fehlerhafte Zeilen werden ausgelassen, gültige Varianten gemeinsam geschrieben. Ein Bericht mit abgelehnten Zeilen liefert Exitcode 2. Die Anwendung startet mit leerem Katalog und legt keine Beispieldaten an. [Datenquellen und Importregeln](docs/catalog-sources.md)
 
+## Bevorzugte Filamentmarken
+
+Unter **Einstellungen → Meine Filamentmarken** kannst du Hersteller aus dem importierten und lokalen Katalog suchen, mehrfach auswählen und aus der Auswahl entfernen. Mit **Speichern** übernimmt Veyra die Auswahl für die gesamte Installation. Alle Browser verwenden dieselben gespeicherten Marken beim nächsten Laden der Anwendung.
+
+Beim Öffnen des Katalogs ist **Meine Marken** mit gespeicherten Favoriten aktiv, andernfalls **Alle Hersteller**. Du kannst jederzeit umschalten. Sobald du im Feld **Filament suchen** Text eingibst, durchsucht Veyra beide Bereiche und kennzeichnet Treffer mit **Meine Marken** oder **Übriger Katalog**. Hersteller-, Material- und Quellenfilter gelten weiter. Wenn du das Suchfeld leerst, gilt wieder die zuvor aktive Ansicht.
+
+Die additive Migration `003_preferred_manufacturers` legt eine Zuordnungstabelle zwischen dem Einstellungsinhaber der Installation und stabilen Hersteller-IDs an. Der Bezug zu Produktlinien schließt lokale Farben ein. Die Filamentmarken lassen sich über `GET` und `PUT /settings/filament-brands` lesen und ersetzen. `GET /manufacturers` liefert die verfügbaren Hersteller. Bereits geöffnete Tabs übernehmen Änderungen anderer Browser nach dem Neuladen.
+
 ## Fehlende Farbe ergänzen
 
 Suche im Katalog nach Hersteller, Produktlinie und Material, etwa **Creality Hyper ABS** mit dem Materialfilter **ABS**. Wähle bei einem Treffer **Farbe hinzufügen**. Gib den Farbnamen ein, etwa **Orange**, und lasse den Farbcode leer, wenn kein bestätigter HEX-Wert vorliegt. Sobald du einen gültigen Wert im Format `#RRGGBB` eingibst, erscheint die Vorschau. Nach dem Speichern öffnet sich die Spulenerfassung für die neue Variante. Du kannst sie schließen und später über **Erfassen** öffnen.

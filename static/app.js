@@ -13,28 +13,39 @@ const grams = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
 const pageSize = 12;
 const conditionLabels = { neu: 'Neu', angebrochen: 'Angebrochen', unbekannt: 'Unbekannt' };
 const navigation = [...document.querySelectorAll('nav a')];
-let catalogVisited = false;
+const scopeButtons = [...document.querySelectorAll('[data-scope]')];
+const brandForm = byId('brand-settings');
+const brandSearch = byId('brand-search');
+const brandNotice = byId('brand-settings-notice');
+const saveBrands = byId('save-brands');
+const settingsPath = '/settings/filament-brands';
+let catalogStale = true;
+let catalogScope;
+let preferredBrands;
+let manufacturers;
+let draftBrands;
+let savingBrands = false;
+let settingsRequest;
+let searchTimer;
 
 function showView(focus = false) {
-  const isCatalog = location.hash === '#katalog';
+  const view = { '#katalog': 'catalog', '#einstellungen': 'settings' }[location.hash] || 'stock';
   const heading = byId('view-heading');
-  heading.textContent = isCatalog ? 'Filamentkatalog' : 'Meine Spulen';
-  byId('stock-view').hidden = isCatalog;
-  byId('catalog-view').hidden = !isCatalog;
-  byId('summary').hidden = isCatalog;
-  byId('capture').hidden = isCatalog;
+  heading.textContent = { stock: 'Meine Spulen', catalog: 'Filamentkatalog', settings: 'Einstellungen' }[view];
+  for (const section of ['stock', 'catalog', 'settings']) byId(section + '-view').hidden = section !== view;
+  byId('summary').hidden = view !== 'stock';
+  byId('capture').hidden = view !== 'stock';
   for (const link of navigation) {
-    if (link.hash === (isCatalog ? '#katalog' : '#bestand')) link.setAttribute('aria-current', 'page');
+    const hash = { stock: '#bestand', catalog: '#katalog', settings: '#einstellungen' }[view];
+    if (link.hash === hash) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
   if (focus) {
     heading.focus({ preventScroll: true });
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
-  if (isCatalog && !catalogVisited) {
-    catalogVisited = true;
-    loadCatalog();
-  }
+  if (view === 'catalog' && catalogStale) loadCatalog();
+  if (view === 'settings' && !manufacturers) loadBrandSettings();
 }
 let offset = 0;
 let catalogRequest;
@@ -65,7 +76,7 @@ function message(container, text) {
   container.replaceChildren(element('p', text, 'muted empty'));
 }
 
-async function request(path, { method = 'GET', body, signal } = {}) {
+async function request(path, { method = 'GET', body, signal, withTotal = false } = {}) {
   const response = await fetch(path, {
     method, signal,
     ...(body === undefined ? {} : {
@@ -80,7 +91,7 @@ async function request(path, { method = 'GET', body, signal } = {}) {
     const validation = Array.isArray(detail) && detail.map(error => error.msg).join(' · ');
     throw Error(validation || detail || 'Anfrage fehlgeschlagen');
   }
-  return data;
+  return withTotal ? { products: data, total: Number(response.headers.get('X-Total-Count')) } : data;
 }
 
 function status(form, text = '') {
@@ -118,23 +129,133 @@ function row(title, subtitle, color) {
   return item;
 }
 
+function renderBrandSettings() {
+  const selected = byId('selected-brands');
+  const options = byId('brand-options');
+  const focusedBrand = document.activeElement?.dataset.manufacturer;
+  selected.replaceChildren();
+  options.replaceChildren();
+  const searchTerm = brandSearch.value.trim().toLocaleLowerCase('de');
+  const matches = manufacturers.filter(brand => brand.name.toLocaleLowerCase('de').includes(searchTerm));
+  for (const [container, brands, selectedOnly] of [
+    [selected, manufacturers.filter(brand => draftBrands.has(brand.id)), true],
+    [options, matches.slice(0, 12), false],
+  ]) {
+    for (const brand of brands) {
+      const active = draftBrands.has(brand.id);
+      const button = action((active ? '✓ ' : '+ ') + brand.name, () => {
+        if (active) draftBrands.delete(brand.id);
+        else draftBrands.add(brand.id);
+        brandNotice.textContent = '';
+        renderBrandSettings();
+      });
+      button.dataset.manufacturer = brand.id;
+      if (selectedOnly) button.setAttribute('aria-label', brand.name + ' entfernen');
+      else button.setAttribute('aria-pressed', String(active));
+      button.disabled = savingBrands;
+      container.append(button);
+    }
+  }
+  if (!draftBrands.size) selected.append(element('p', 'Keine Marken ausgewählt.', 'muted'));
+  byId('brand-options-note').textContent = matches.length > 12
+    ? 'Die ersten 12 Hersteller werden angezeigt. Suche eingrenzen.'
+    : matches.length ? '' : 'Keine passenden Hersteller gefunden.';
+  saveBrands.disabled = savingBrands || preferredBrands.length === draftBrands.size
+    && preferredBrands.every(id => draftBrands.has(id));
+  if (focusedBrand) {
+    const replacement = [...options.children, ...selected.children]
+      .find(button => button.dataset.manufacturer === focusedBrand && !button.disabled);
+    (replacement || brandSearch).focus();
+  }
+}
+
+async function loadBrandSettings() {
+  if (settingsRequest) return;
+  brandForm.hidden = true;
+  brandNotice.textContent = 'Hersteller werden geladen …';
+  settingsRequest = Promise.all([request('/manufacturers'), request(settingsPath)]);
+  try {
+    const [brands, preferences] = await settingsRequest;
+    manufacturers = brands;
+    preferredBrands = preferences.manufacturer_ids;
+    draftBrands ??= new Set(preferredBrands);
+    renderBrandSettings();
+    brandForm.hidden = false;
+    brandNotice.textContent = '';
+  } catch (error) {
+    brandNotice.textContent = error.message + ' ';
+    brandNotice.append(action('Erneut laden', loadBrandSettings));
+  } finally {
+    settingsRequest = null;
+  }
+}
+
+brandSearch.addEventListener('input', renderBrandSettings);
+brandForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (saveBrands.disabled) return;
+  savingBrands = true;
+  renderBrandSettings();
+  brandNotice.textContent = 'Wird gespeichert …';
+  try {
+    const { manufacturer_ids } = await request(settingsPath, {
+      method: 'PUT', body: { manufacturer_ids: [...draftBrands] },
+    });
+    preferredBrands = manufacturer_ids;
+    if (!preferredBrands.length && catalogScope === 'preferred') catalogScope = undefined;
+    offset = 0;
+    catalogStale = true;
+    if (location.hash === '#katalog') loadCatalog();
+    brandNotice.textContent = 'Filamentmarken gespeichert.';
+    if (location.hash === '#einstellungen') brandSearch.focus();
+  } catch (error) {
+    brandNotice.textContent = error.message;
+  } finally {
+    savingBrands = false;
+    renderBrandSettings();
+  }
+});
+
 async function loadCatalog() {
+  clearTimeout(searchTimer);
   catalogRequest?.abort();
   const controller = new AbortController();
   catalogRequest = controller;
   const query = new URLSearchParams(new FormData(search));
-  query.set('limit', pageSize + 1);
+  query.set('limit', pageSize);
+  query.set('include_total', 'true');
   query.set('offset', offset);
   message(catalog, 'Katalog wird geladen …');
   byId('pagination').hidden = true;
+  const count = byId('catalog-count');
+  count.textContent = '';
   try {
-    const products = await request('/products?' + query, { signal: controller.signal });
+    if (!preferredBrands) {
+      const preferences = await request(settingsPath, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      preferredBrands ??= preferences.manufacturer_ids;
+    }
+    const scope = catalogScope ?? (preferredBrands.length ? 'preferred' : 'all');
+    for (const button of scopeButtons) button.setAttribute('aria-pressed', String(button.dataset.scope === scope));
+    query.set('scope', scope);
+    const searching = Boolean(query.get('q').trim());
+    const { products, total } = await request('/products?' + query, {
+      signal: controller.signal, withTotal: true,
+    });
+    if (controller.signal.aborted) return;
+    catalogStale = false;
+    const range = products.length ? `${offset + 1}–${offset + products.length} von ${total}` : String(total);
+    count.textContent = `${range} Filamente${searching ? ' · Suche im gesamten Katalog' : ''}`;
     catalog.replaceChildren();
-    for (const product of products.slice(0, pageSize)) {
+    for (const product of products) {
       const title = [product.brand, product.name].join(' · ');
       const source = { ofd: 'OFD', manual: 'Manuell', local: 'Lokale Ergänzung' }[product.source];
       const subtitle = [product.material, product.color_name, source].filter(Boolean).join(' · ');
       const item = row(title, subtitle, product.color_hex);
+      if (searching) {
+        const membership = product.preferred ? 'Meine Marken' : 'Übriger Katalog';
+        item.querySelector('.row-main').append(element('span', membership, 'catalog-membership'));
+      }
       const editLabel = product.source === 'local' ? 'Farbcode ändern' : 'Ändern';
       const edit = action(editLabel, () => openProduct(product));
       if (product.source !== 'local') edit.setAttribute('aria-label', title + ' ändern');
@@ -146,9 +267,9 @@ async function loadCatalog() {
       catalog.append(item);
     }
     if (!products.length) message(catalog, 'Keine Filamente gefunden. Suche anpassen oder Filament anlegen.');
-    byId('pagination').hidden = offset === 0 && products.length <= pageSize;
+    byId('pagination').hidden = offset === 0 && total <= pageSize;
     byId('previous').disabled = offset === 0;
-    byId('next').disabled = products.length <= pageSize;
+    byId('next').disabled = offset + pageSize >= total;
   } catch (error) {
     if (error.name === 'AbortError') return;
     message(catalog, 'Katalog konnte nicht geladen werden. ' + error.message);
@@ -329,6 +450,7 @@ submit(productForm, async values => {
     await request('/products/' + editingProduct.id, { method: 'PATCH', body: changes });
   } else {
     const { id } = await request('/products', { method: 'POST', body: data });
+    manufacturers = undefined;
     productDialog.close();
     openSpool({ ...data, id });
   }
@@ -441,6 +563,20 @@ byId('remove').addEventListener('click', event => {
   }
 });
 
+for (const button of scopeButtons) {
+  button.addEventListener('click', () => {
+    catalogScope = button.dataset.scope;
+    offset = 0;
+    loadCatalog();
+  });
+}
+search.elements.q.addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  catalogRequest?.abort();
+  byId('pagination').hidden = true;
+  offset = 0;
+  searchTimer = setTimeout(loadCatalog, 220);
+});
 search.addEventListener('submit', event => {
   event.preventDefault();
   offset = 0;
