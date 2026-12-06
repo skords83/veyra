@@ -1,0 +1,125 @@
+name: Inventory checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: python -m pip install -r requirements-dev.txt
+      - name: SQLite integration tests and JavaScript syntax
+        run: |
+          python -m unittest discover -s tests -v
+          node --check static/app.js
+      - name: Start the local Compose stack
+        env:
+          POSTGRES_PASSWORD: local_ci_only
+        run: docker compose up -d --build --wait --wait-timeout 120
+      - name: PostgreSQL integration tests
+        env:
+          POSTGRES_PASSWORD: local_ci_only
+        run: |
+          docker compose exec -T db createdb -U veyra veyra_test
+          docker compose run --rm --no-deps -T \
+            -v "$PWD/tests:/srv/tests:ro" -v "$PWD/requirements-dev.txt:/srv/requirements-dev.txt:ro" \
+            -e VEYRA_TEST_POSTGRES_DSN=postgresql://veyra:local_ci_only@db/veyra_test api \
+            sh -ec 'python -m venv /tmp/test-env
+              /tmp/test-env/bin/pip install -r requirements-dev.txt
+              /tmp/test-env/bin/python -m unittest discover -s tests -v'
+      - name: Check persistence across container restart
+        env:
+          POSTGRES_PASSWORD: local_ci_only
+        run: |
+          docker compose run --rm --no-deps -T -v "$PWD/tests/fixtures/ofd:/snapshot:ro" api \
+            python -m app.import_ofd /snapshot --revision dataset-v2026.12.04
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from urllib.request import Request, urlopen
+
+          base = "http://127.0.0.1:8787"
+          product = json.load(urlopen(base + "/products?q=Jade+White", timeout=10))[0]
+          request = Request(base + "/spools/batch", method="POST",
+                            headers={"Content-Type": "application/json"},
+                            data=json.dumps({"product_id": product["id"],
+                                             "initial_weight_g": 1000, "quantity": 2}).encode())
+          with urlopen(request, timeout=10) as response:
+              Path("/tmp/veyra-ci-spools.json").write_text(json.dumps(json.load(response)["ids"]))
+          PY
+          docker compose stop api
+          docker compose restart db
+          docker compose up -d --wait --wait-timeout 120 db
+          docker compose up -d --wait --wait-timeout 120
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from urllib.request import urlopen
+
+          ids = set(json.loads(Path("/tmp/veyra-ci-spools.json").read_text()))
+          assert len(ids) == 2
+          spools = json.load(urlopen("http://127.0.0.1:8787/spools", timeout=10))
+          assert {spool["id"] for spool in spools} == ids
+          PY
+      - name: Import the complete pinned OFD snapshot
+        env:
+          POSTGRES_PASSWORD: local_ci_only
+        run: |
+          revision=dataset-v2026.12.04
+          git clone --depth 1 --branch "$revision" https://github.com/SimplyPrint/open-filament-database.git /tmp/ofd-source
+          ofd_import() {
+            docker compose run --rm --no-deps -T -v /tmp/ofd-source:/snapshot:ro api \
+              python -m app.import_ofd /snapshot --revision "$revision" "$@"
+          }
+          ofd_import --dry-run > /tmp/veyra-dry-run.json || test "$?" = 2
+          ofd_import > /tmp/veyra-import.json || test "$?" = 2
+          ofd_import > /tmp/veyra-repeat.json || test "$?" = 2
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          def report(name):
+              return json.loads(Path(f"/tmp/veyra-{name}.json").read_text())
+
+          first = report("import")
+          repeat = report("repeat")
+          for brand in ("SUNLU", "eSUN 3D", "Bambu Lab"):
+              assert first["coverage"][brand]["variants"] > 100, first["coverage"]
+          print("Coverage:", {brand: first["coverage"][brand] for brand in ("SUNLU", "eSUN 3D", "Bambu Lab")})
+          print("Rejected rows:", len(first["rejected"]))
+          print("Rows requiring review:", len(first["review"]))
+          print("Unchanged on repetition:", repeat["unchanged"])
+          assert report("dry-run")["coverage"] == first["coverage"] == repeat["coverage"]
+          assert repeat["created"] == repeat["updated"] == 0
+          assert repeat["unchanged"] == sum(row["variants"] for row in repeat["coverage"].values())
+          PY
+      - name: Browser smoke test
+        run: |
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+          python tests/browser_smoke.py
+      - name: Backup and restore
+        env:
+          POSTGRES_PASSWORD: local_ci_only
+        run: |
+          docker compose exec -T db pg_dump -U veyra -d veyra --format=custom > /tmp/veyra-ci.dump
+          docker compose exec -T db createdb -U veyra veyra_restore
+          docker compose exec -T db pg_restore --exit-on-error --single-transaction \
+            -U veyra -d veyra_restore < /tmp/veyra-ci.dump
+          query='SELECT count(*) FROM spools WHERE deleted_at IS NULL'
+          original=$(docker compose exec -T db psql -U veyra -d veyra -Atc "$query")
+          restored=$(docker compose exec -T db psql -U veyra -d veyra_restore -Atc "$query")
+          test "$original" = 4
+          test "$original" = "$restored"
+      - name: Compose logs
+        if: failure()
+        env:
+          POSTGRES_PASSWORD: local_ci_only
+        run: docker compose logs

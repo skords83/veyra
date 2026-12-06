@@ -1,0 +1,9 @@
+*
+!requirements.txt
+!app/
+!app/**
+!static/
+!static/**
+!docs/
+!docs/open-filament-database.LICENSE
+**/__pycache__/

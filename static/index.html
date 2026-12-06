@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Veyra · Filamentbestand</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script type="module" src="/static/app.js"></script>
+</head>
+<body>
+  <header class="top"><div class="shell bar">
+    <a class="brand" href="/">Veyra<span>.</span></a>
+    <nav aria-label="Bereiche"><a href="#bestand">Bestand</a><a href="#katalog">Katalog</a></nav>
+  </div></header>
+  <main class="shell">
+    <header class="intro">
+      <div><h1>Filamentbestand</h1><p id="summary" class="muted" aria-live="polite">Bestand wird geladen …</p></div>
+      <a class="button primary" href="#katalog">＋ Spulen erfassen</a>
+    </header>
+    <div class="layout">
+      <section id="bestand" class="panel" aria-labelledby="stock-heading">
+        <h2 id="stock-heading">Meine Spulen</h2>
+        <div id="stock" aria-live="polite"><p class="muted">Spulen werden geladen …</p></div>
+      </section>
+      <section id="katalog" class="panel" aria-labelledby="catalog-heading">
+        <div class="section-head"><h2 id="catalog-heading">Katalog</h2><button id="manual" type="button">＋ Filament</button></div>
+        <form id="search">
+          <label>Filament suchen<input name="q" type="search" maxlength="200" placeholder="Hersteller, Material, Farbe …"></label>
+          <div class="fields">
+            <label>Material<input name="material" maxlength="100" placeholder="Alle Materialien"></label>
+            <label>Quelle<select name="source"><option value="">Alle Quellen</option><option value="ofd">Open Filament Database</option><option value="manual">Manuell</option></select></label>
+          </div>
+          <button type="submit">Suchen</button>
+        </form>
+        <div id="catalog" aria-live="polite"><p class="muted">Katalog wird geladen …</p></div>
+        <div id="pagination" class="actions" hidden><button id="previous">Zurück</button><button id="next">Weiter</button></div>
+      </section>
+    </div>
+    <footer>Filamentdaten aus der <a href="https://openfilamentdatabase.org/">Open Filament Database</a> · <a href="/ofd-license">MIT-Lizenz</a></footer>
+  </main>
+  <dialog id="product-dialog" aria-labelledby="product-heading">
+    <form id="product-form">
+      <h2 id="product-heading">Filament anlegen</h2>
+      <label>Hersteller<input name="brand" required maxlength="150"></label>
+      <label>Produktlinie<input name="name" required maxlength="250"></label>
+      <div class="fields">
+        <label>Material<input name="material" maxlength="100"></label>
+        <label>Farbname<input name="color_name" maxlength="150"></label>
+      </div>
+      <label>Farbcode<input name="color_hex" placeholder="#RRGGBB" pattern="#[0-9A-Fa-f]{6}" maxlength="7"></label>
+      <p class="status" role="status"></p>
+      <div class="actions"><button type="button" data-close>Abbrechen</button><button class="primary">Speichern</button></div>
+    </form>
+  </dialog>
+  <dialog id="spool-dialog" aria-labelledby="spool-heading">
+    <form id="spool-form">
+      <h2 id="spool-heading">Spulen erfassen</h2>
+      <p id="selection" class="muted"></p>
+      <div class="fields">
+        <label>Nennfüllmenge (g)<input name="initial_weight_g" type="number" step="any" min="0.001" required value="1000"></label>
+        <label>Gemessene Restmenge (g)<input name="remaining_weight_g" type="number" step="any" min="0" placeholder="Unbekannt"></label>
+        <label>Leergewicht (g)<input name="tare_weight_g" type="number" step="any" min="0"></label>
+        <label>Lagerort<input name="location" maxlength="120" value="Regal"></label>
+        <label>Zustand<input name="condition" maxlength="60"></label>
+        <label id="quantity">Anzahl<input name="quantity" type="number" min="1" max="100" required value="1"></label>
+      </div>
+      <p id="inventory-status" class="status" role="status"></p>
+      <div class="actions"><button type="button" data-close>Schließen</button><button class="primary">Speichern</button></div>
+    </form>
+    <form id="tag-form" hidden>
+      <label>NFC-UID<input name="uid" required maxlength="100" spellcheck="false" autocomplete="off"></label>
+      <p class="status" role="status"></p>
+      <div class="actions"><button type="button" id="unlink">Tag lösen</button><button>Tag zuordnen</button></div>
+    </form>
+    <button id="remove" class="danger" type="button" hidden>Spule löschen</button>
+  </dialog>
+</body>
+</html>

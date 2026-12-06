@@ -1,0 +1,266 @@
+import re
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Annotated, Literal
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
+
+from .catalog import CATALOG, create_manual, set_overrides
+from .db import Database, new_id, timestamp
+
+ROOT = Path(__file__).resolve().parents[1]
+Brand = Annotated[str, StringConstraints(min_length=1, max_length=150)]
+Name = Annotated[str, StringConstraints(min_length=1, max_length=250)]
+Material = Annotated[str, StringConstraints(min_length=1, max_length=100)]
+Hex = Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$")]
+
+
+class Input(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, allow_inf_nan=False)
+
+
+class ProductPatch(Input):
+    brand: Brand | None = None
+    name: Name | None = None
+    material: Material | None = None
+    color_name: Brand | None = None
+    color_hex: Hex | None = None
+
+    @model_validator(mode="after")
+    def required_names(self):
+        for field in ("brand", "name"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} darf nicht leer sein")
+        return self
+
+
+class ProductCreate(ProductPatch):
+    brand: Brand
+    name: Name
+
+
+class SpoolCreate(Input):
+    product_id: str = Field(min_length=1, max_length=100)
+    initial_weight_g: float = Field(gt=0)
+    remaining_weight_g: float | None = Field(default=None, ge=0)
+    tare_weight_g: float | None = Field(default=None, ge=0)
+    location: str = Field(default="Regal", max_length=120)
+    condition: str | None = Field(default=None, max_length=60)
+
+    @model_validator(mode="after")
+    def check_weight(self):
+        if self.remaining_weight_g is not None and self.remaining_weight_g > self.initial_weight_g:
+            raise ValueError("Restmenge darf die Nennfüllmenge nicht überschreiten")
+        return self
+
+
+class BatchCreate(SpoolCreate):
+    quantity: int = Field(ge=1, le=100)
+
+
+class TagCreate(Input):
+    uid: str = Field(max_length=100)
+
+    @field_validator("uid")
+    @classmethod
+    def normalize_uid(cls, uid):
+        normalized = re.sub(r"[-: ]", "", uid).upper()
+        if not re.fullmatch(r"[0-9A-F]{4,80}", normalized) or len(normalized) % 2:
+            raise ValueError("UID muss aus 2 bis 40 Hexadezimal-Bytes bestehen")
+        return normalized
+
+
+SPOOLS = f"""
+    WITH catalog AS ({CATALOG})
+    SELECT s.id, s.variant_id AS product_id, c.brand, c.name, c.material, c.color_name AS color,
+           c.color_hex, c.brand || ' ' || c.name AS product,
+           s.initial_weight_g, s.remaining_weight_g, s.tare_weight_g, s.location,
+           s.condition, s.created_at, s.updated_at, n.uid AS nfc_uid
+    FROM spools s JOIN catalog c ON c.id = s.variant_id
+    LEFT JOIN nfc_assignments n ON n.spool_id = s.id AND n.ended_at IS NULL
+    WHERE s.deleted_at IS NULL
+"""
+
+
+def require_spool(db, spool_id):
+    spool = db.one(SPOOLS + " AND s.id = ?", (spool_id,))
+    if spool is None:
+        raise HTTPException(404, "Spule nicht gefunden")
+    return spool
+
+
+def require_product(db, variant_id):
+    if not db.one("SELECT id FROM variants WHERE id = ?", (variant_id,)):
+        raise HTTPException(404, "Filament nicht gefunden")
+
+
+def insert_spools(db, data, count):
+    require_product(db, data.product_id)
+    now = timestamp()
+    ids = [new_id() for _ in range(count)]
+    for spool_id in ids:
+        db.execute(
+            """INSERT INTO spools (
+                id, variant_id, initial_weight_g, remaining_weight_g, tare_weight_g,
+                location, condition, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (spool_id, data.product_id, data.initial_weight_g, data.remaining_weight_g,
+             data.tare_weight_g, data.location, data.condition, now, now),
+        )
+    return ids
+
+
+def create_app(database=None):
+    database = database or Database.from_env()
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        database.migrate()
+        yield
+
+    app = FastAPI(title="Veyra", version="0.2.0", lifespan=lifespan)
+    app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
+
+    @app.get("/", include_in_schema=False)
+    def home():
+        return FileResponse(ROOT / "static/index.html")
+
+    @app.get("/ofd-license", include_in_schema=False)
+    def ofd_license():
+        return FileResponse(ROOT / "docs/open-filament-database.LICENSE", media_type="text/plain")
+
+    @app.get("/health")
+    def health():
+        try:
+            with database.connect() as db:
+                db.one("SELECT version FROM schema_migrations LIMIT 1")
+        except Exception as error:
+            raise HTTPException(503, "Datenbank nicht bereit") from error
+        return {"status": "ok"}
+
+    @app.get("/products")
+    def products(
+        q: str = Query("", max_length=200),
+        brand: str = Query("", max_length=150),
+        material: str = Query("", max_length=100),
+        source: Literal["", "manual", "ofd"] = "",
+        limit: int = Query(30, ge=1, le=100),
+        offset: int = Query(0, ge=0),
+    ):
+        query = f"WITH catalog AS ({CATALOG}) SELECT * FROM catalog WHERE 1=1"
+        args = []
+        for term in q.lower().split():
+            query += """ AND LOWER(brand || ' ' || name || ' ' ||
+                COALESCE(material, '') || ' ' || COALESCE(color_name, '')) LIKE ? ESCAPE '!'"""
+            args.append("%" + term.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%")
+        for field, value in (("brand", brand), ("material", material), ("source", source)):
+            if value:
+                query += f" AND LOWER({field}) = ?"
+                args.append(value.strip().lower())
+        with database.connect() as db:
+            return db.all(query + " ORDER BY brand, name, color_name, id LIMIT ? OFFSET ?", (*args, limit, offset))
+
+    @app.post("/products", status_code=201)
+    def create_product(data: ProductCreate):
+        with database.connect(write=True) as db:
+            return {"id": create_manual(db, data.model_dump())}
+
+    @app.get("/products/{variant_id}")
+    def product(variant_id: str):
+        with database.connect() as db:
+            require_product(db, variant_id)
+            data = db.one(f"SELECT * FROM ({CATALOG}) catalog WHERE id = ?", (variant_id,))
+            data["provenance"] = db.one(
+                """SELECT source, external_id, revision, source_path, checksum, fetched_at, updated_at
+                   FROM source_records WHERE variant_id = ?""",
+                (variant_id,),
+            )
+            data["overrides"] = {
+                row["field"]: row["value"] for row in db.all(
+                    "SELECT field, value FROM catalog_overrides WHERE variant_id = ?", (variant_id,)
+                )
+            }
+            return data
+
+    @app.patch("/products/{variant_id}")
+    def update_product(variant_id: str, data: ProductPatch):
+        with database.connect(write=True) as db:
+            require_product(db, variant_id)
+            set_overrides(db, variant_id, data.model_dump(exclude_unset=True))
+        return product(variant_id)
+
+    @app.delete("/products/{variant_id}/overrides/{field}", status_code=204)
+    def reset_override(variant_id: str, field: Literal["brand", "name", "material", "color_name", "color_hex"]):
+        with database.connect(write=True) as db:
+            require_product(db, variant_id)
+            db.execute("DELETE FROM catalog_overrides WHERE variant_id = ? AND field = ?", (variant_id, field))
+
+    @app.get("/spools")
+    def spools():
+        with database.connect() as db:
+            return db.all(SPOOLS + " ORDER BY s.created_at DESC, s.id")
+
+    @app.post("/spools", status_code=201)
+    def create_spool(data: SpoolCreate):
+        with database.connect(write=True) as db:
+            return {"id": insert_spools(db, data, 1)[0]}
+
+    @app.post("/spools/batch", status_code=201)
+    def batch(data: BatchCreate):
+        with database.connect(write=True) as db:
+            return {"ids": insert_spools(db, data, data.quantity)}
+
+    @app.get("/spools/{spool_id}")
+    def spool(spool_id: str):
+        with database.connect() as db:
+            return require_spool(db, spool_id)
+
+    @app.put("/spools/{spool_id}")
+    def update_spool(spool_id: str, data: SpoolCreate):
+        with database.connect(write=True) as db:
+            require_spool(db, spool_id)
+            require_product(db, data.product_id)
+            db.execute(
+                """UPDATE spools SET variant_id = ?, initial_weight_g = ?, remaining_weight_g = ?,
+                   tare_weight_g = ?, location = ?, condition = ?, updated_at = ? WHERE id = ?""",
+                (data.product_id, data.initial_weight_g, data.remaining_weight_g, data.tare_weight_g,
+                 data.location, data.condition, timestamp(), spool_id),
+            )
+            return require_spool(db, spool_id)
+
+    @app.delete("/spools/{spool_id}", status_code=204)
+    def delete_spool(spool_id: str):
+        with database.connect(write=True) as db:
+            require_spool(db, spool_id)
+            now = timestamp()
+            db.execute("UPDATE spools SET deleted_at = ?, updated_at = ? WHERE id = ?", (now, now, spool_id))
+            db.execute("UPDATE nfc_assignments SET ended_at = ? WHERE spool_id = ? AND ended_at IS NULL", (now, spool_id))
+
+    @app.post("/spools/{spool_id}/nfc", status_code=201)
+    def assign_nfc(spool_id: str, data: TagCreate):
+        with database.connect(write=True) as db:
+            spool = require_spool(db, spool_id)
+            if spool["nfc_uid"] != data.uid:
+                if db.one("SELECT id FROM nfc_assignments WHERE uid = ? AND ended_at IS NULL", (data.uid,)):
+                    raise HTTPException(409, "Dieser NFC-Tag gehört bereits zu einer anderen Spule")
+                now = timestamp()
+                db.execute("UPDATE nfc_assignments SET ended_at = ? WHERE spool_id = ? AND ended_at IS NULL", (now, spool_id))
+                db.execute("INSERT INTO nfc_assignments VALUES (?, ?, ?, ?, NULL)", (new_id(), spool_id, data.uid, now))
+            return {"uid": data.uid, "spool_id": spool_id}
+
+    @app.delete("/spools/{spool_id}/nfc", status_code=204)
+    def unlink_nfc(spool_id: str):
+        with database.connect(write=True) as db:
+            require_spool(db, spool_id)
+            db.execute(
+                "UPDATE nfc_assignments SET ended_at = ? WHERE spool_id = ? AND ended_at IS NULL",
+                (timestamp(), spool_id),
+            )
+
+    return app
+
+
+app = create_app()
