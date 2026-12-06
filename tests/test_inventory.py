@@ -320,6 +320,15 @@ class DeviceTest(InventoryFixture):
         self.assertEqual(scan["id"], self.first)
         return {"assignment_id": scan["nfc_assignment_id"], "request_id": str(uuid4()), "gross_weight_g": gross}
 
+    def test_firmware_connection_probe_requires_valid_key(self):
+        path = self.prefix + "/measurements/00000000-0000-0000-0000-000000000000"
+        denied = self.client.get(path, headers={"Authorization": "Bearer invalid"})
+        self.assertEqual(denied.status_code, 401)
+
+        response = self.client.get(path, headers={"Authorization": f"Bearer {self.key}"})
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.content, b'{"detail":"Messung nicht gefunden"}')
+
     def test_authenticated_workflow_and_concurrent_retries(self):
         self.call("POST", self.prefix + "/nfc/lookup", 401, json={"uid": "ABCD"})
         self.device("POST", "/nfc/lookup", 401, key="unknown", json={"uid": "ABCD"})
