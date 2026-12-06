@@ -1,16 +1,20 @@
 import json
 import os
 import shutil
+import sqlite3
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
+from app.catalog import create_manual
 from app.db import Database
+from app.device_keys import provision, revoke
 from app.import_ofd import import_snapshot
 from app.main import create_app
 
@@ -20,7 +24,7 @@ VARIANT = Path("data/sunlu/PLA/pla/black/variant.json")
 BACKEND = {"use_uvloop": os.getenv("VEYRA_TEST_UVLOOP") == "1"}
 
 
-class InventoryTest(unittest.TestCase):
+class InventoryFixture(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -46,9 +50,13 @@ class InventoryTest(unittest.TestCase):
             environment.start()
             self.addCleanup(environment.stop)
             self.database = Database()
+        self.prepare_database()
         client = TestClient(create_app(self.database), backend_options=BACKEND)
         self.client = client.__enter__()
         self.addCleanup(client.__exit__, None, None, None)
+
+    def prepare_database(self):
+        pass
 
     def call(self, method, path, status, **kwargs):
         response = self.client.request(method, path, **kwargs)
@@ -64,6 +72,7 @@ class InventoryTest(unittest.TestCase):
     def spool_fields(self, product_id):
         return {"product_id": product_id, "initial_weight_g": 1000, "location": "Fach 1"}
 
+class InventoryTest(InventoryFixture):
     def test_weight_changes_and_archive_keep_spool_and_nfc(self):
         product_id = self.manual(material="PLA")
         data = self.spool_fields(product_id)
@@ -247,3 +256,155 @@ class InventoryTest(unittest.TestCase):
             self.assertEqual(self.client.get(path).status_code, 200)
         self.assertIn("SimplyPrint ApS", self.client.get("/ofd-license").text)
         self.call("POST", "/products", 422, json={"brand": " ", "name": "Test"})
+
+
+class LegacyMigrationTest(InventoryFixture):
+    def prepare_database(self):
+        original_glob = Path.glob
+
+        def original_migration(directory, pattern):
+            return (file for file in original_glob(directory, pattern) if file.stem == "001_inventory")
+
+        with patch.object(Path, "glob", original_migration):
+            self.database.migrate()
+        with self.database.connect(write=True) as db:
+            product = create_manual(db, {
+                "brand": "Althersteller", "name": "PLA", "material": "PLA", "color_name": None, "color_hex": None,
+            })
+            self.samples = {"a": " NeU ", "b": "Angebrochen", "c": "Archiviert", "d": "Reste gemischt", "e": None}
+            for spool_id, value in self.samples.items():
+                db.execute("""
+                    INSERT INTO spools (id, variant_id, initial_weight_g, location, condition, created_at, updated_at)
+                    VALUES (?, ?, 1000, 'Fach 1', ?, 'old', 'old')
+                    """, (spool_id, product, value))
+
+    def test_condition_migration_preserves_free_text_and_archive_independence(self):
+        rows = {row["id"]: row for row in self.call("GET", "/spools", 200)}
+        self.assertEqual({key: row["condition"] for key, row in rows.items()}, {
+            "a": "neu", "b": "angebrochen", "c": "unbekannt", "d": "unbekannt", "e": "unbekannt",
+        })
+        self.assertEqual(rows["c"]["legacy_condition"], "Archiviert")
+        self.assertEqual(rows["d"]["legacy_condition"], "Reste gemischt")
+        self.assertEqual(self.call("GET", "/spools?archived=true", 200), [])
+        data = self.spool_fields(rows["d"]["product_id"])
+        self.call("PUT", "/spools/d", 422, json={**data, "condition": "archiviert"})
+        row = self.call("PUT", "/spools/d", 200, json={**data, "condition": " NEU "})
+        self.assertEqual((row["condition"], row["legacy_condition"]), ("neu", "Reste gemischt"))
+        row = self.call("PATCH", "/spools/d", 200, json={"remaining_weight_g": 0})
+        self.assertEqual(row["condition"], "neu")
+
+
+class DeviceTest(InventoryFixture):
+    prefix = "/api/devices/v1"
+
+    def setUp(self):
+        super().setUp()
+        with self.database.connect(write=True) as db:
+            self.device_id, self.key = provision(db, "Scale")
+            _, self.other_key = provision(db, "Second scale")
+        product = self.manual()
+        self.spool_data = {**self.spool_fields(product), "remaining_weight_g": 950,
+                           "tare_weight_g": 200, "condition": "angebrochen"}
+        self.first, self.second = self.call("POST", "/spools/batch", 201, json={
+            **self.spool_data, "quantity": 2,
+        })["ids"]
+        self.path = f"/spools/{self.first}"
+        self.call("POST", self.path + "/nfc", 201, json={"uid": "ABCD"})
+
+    def device(self, method, path, status, *, key=None, **kwargs):
+        return self.call(method, self.prefix + path, status,
+                         headers={"Authorization": f"Bearer {self.key if key is None else key}"}, **kwargs)
+
+    def payload(self, gross=850):
+        scan = self.device("POST", "/nfc/lookup", 200, json={"uid": "ab:cd"})
+        self.assertEqual(scan["id"], self.first)
+        return {"assignment_id": scan["nfc_assignment_id"], "request_id": str(uuid4()), "gross_weight_g": gross}
+
+    def test_authenticated_workflow_and_concurrent_retries(self):
+        self.call("POST", self.prefix + "/nfc/lookup", 401, json={"uid": "ABCD"})
+        self.device("POST", "/nfc/lookup", 401, key="unknown", json={"uid": "ABCD"})
+        self.device("POST", "/nfc/lookup", 404, json={"uid": "DEAD"})
+        self.call("PUT", f"{self.prefix}/spools/{self.second}/nfc", 401, json={"uid": "DEAD"})
+        self.device("PUT", f"/spools/{self.second}/nfc", 409, json={"uid": "ABCD"})
+        self.device("PUT", f"/spools/{uuid4()}/nfc", 404, json={"uid": "DEAD"})
+        self.device("PUT", f"/spools/{self.second}/nfc", 200, json={"uid": "DEAD"})
+        self.assertEqual(len(self.call("GET", "/spools", 200)), 2)
+        payload = self.payload()
+        self.call("POST", self.prefix + "/measurements", 401, json=payload)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            one, two = pool.map(lambda _: self.device("POST", "/measurements", 200, json=payload), range(2))
+        self.assertEqual(one, two)
+        self.assertEqual((one["tare_weight_g"], one["proposed_remaining_weight_g"], one["status"]), (200, 650, "pending"))
+        self.device("POST", "/measurements", 409, json={**payload, "gross_weight_g": 851})
+        self.assertEqual(self.call("GET", self.path, 200)["remaining_weight_g"], 950)
+        path = f"/measurements/{one['id']}"
+        self.call("POST", self.prefix + path + "/decision", 401, json={"decision": "confirm"})
+        self.device("GET", path, 404, key=self.other_key)
+        self.device("POST", path + "/decision", 404, key=self.other_key, json={"decision": "confirm"})
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            one, two = pool.map(
+                lambda _: self.device("POST", path + "/decision", 200, json={"decision": "confirm"}), range(2),
+            )
+        self.assertEqual(one, two)
+        self.assertEqual((one["status"], one["previous_remaining_weight_g"]), ("confirmed", 950))
+        changed = self.call("GET", self.path, 200)
+        self.assertEqual((changed["remaining_weight_g"], changed["condition"]), (650, "angebrochen"))
+        self.assertEqual(self.device("GET", path, 200), one)
+        self.assertEqual(self.device("POST", "/measurements", 200, json=payload), one)
+        self.device("POST", path + "/decision", 409, json={"decision": "discard"})
+        self.assertEqual(self.call("GET", self.path, 200), changed)
+        with self.database.connect(write=True) as db:
+            self.assertEqual(db.one("SELECT count(*) AS n FROM device_measurements")["n"], 1)
+            self.assertEqual(revoke(db, self.device_id), 1)
+        self.device("GET", path, 401)
+
+    def test_invalid_stale_and_discarded_measurements(self):
+        payload = self.payload()
+        for gross in (-1, 2001, 1200.01, 199.99, "850", True, None):
+            self.device("POST", "/measurements", 422, json={**payload, "gross_weight_g": gross})
+        for gross in ("NaN", "Infinity"):
+            raw = json.dumps({**payload, "gross_weight_g": gross}).replace(f'"{gross}"', gross)
+            response = self.client.post(self.prefix + "/measurements", content=raw, headers={
+                "Content-Type": "application/json", "Authorization": f"Bearer {self.key}",
+            })
+            self.assertEqual(response.status_code, 422, response.text)
+        self.device("POST", "/measurements", 404, json={**payload, "assignment_id": str(uuid4())})
+        self.call("PUT", self.path, 200, json={**self.spool_data, "tare_weight_g": None})
+        self.device("POST", "/measurements", 409, json=payload)
+        self.call("PUT", self.path, 200, json=self.spool_data)
+
+        item = self.device("POST", "/measurements", 200, json=payload)
+        self.call("PATCH", self.path, 200, json={"remaining_weight_g": 900})
+        decision = f"/measurements/{item['id']}/decision"
+        self.device("POST", decision, 409, json={"decision": "confirm"})
+        discarded = self.device("POST", decision, 200, json={"decision": "discard"})
+        self.assertEqual(discarded["status"], "discarded")
+        self.assertEqual(self.device("POST", decision, 200, json={"decision": "discard"}), discarded)
+
+        item = self.device("POST", "/measurements", 200, json=self.payload(gross=200))
+        self.assertEqual(item["proposed_remaining_weight_g"], 0)
+        self.call("DELETE", self.path + "/nfc", 204)
+        self.call("POST", self.path + "/nfc", 201, json={"uid": "ABCD"})
+        self.device("POST", f"/measurements/{item['id']}/decision", 409, json={"decision": "confirm"})
+
+        item = self.device("POST", "/measurements", 200, json=self.payload())
+        self.call("POST", self.path + "/archive", 204)
+        self.device("POST", "/nfc/lookup", 404, json={"uid": "ABCD"})
+        self.device("POST", f"/measurements/{item['id']}/decision", 404, json={"decision": "confirm"})
+        row, = self.call("GET", "/spools?archived=true", 200)
+        self.assertEqual(row["remaining_weight_g"], 900)
+
+    @unittest.skipIf(os.getenv("VEYRA_TEST_POSTGRES_DSN"), "PostgreSQL restore runs via pg_dump/pg_restore")
+    def test_sqlite_backup_and_restore(self):
+        item = self.device("POST", "/measurements", 200, json=self.payload())
+        path = f"/measurements/{item['id']}"
+        confirmed = self.device("POST", path + "/decision", 200, json={"decision": "confirm"})
+        restored = self.root / "restored.sqlite"
+        with closing(sqlite3.connect(self.database.path)) as source, closing(sqlite3.connect(restored)) as target:
+            source.backup(target)
+            self.assertEqual(target.execute("PRAGMA integrity_check").fetchone(), ("ok",))
+            self.assertEqual(target.execute("PRAGMA foreign_key_check").fetchall(), [])
+        with TestClient(create_app(Database(restored)), backend_options=BACKEND) as client:
+            self.assertEqual(client.get(self.prefix + path, headers={"Authorization": f"Bearer {self.key}"}).json(),
+                             confirmed)
+            self.assertEqual(client.get(self.path).json()["remaining_weight_g"], 650)

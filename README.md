@@ -68,3 +68,7 @@ VEYRA_SQLITE_PATH=veyra-dev.sqlite uvicorn app.main:app --port 8787
 ```
 
 Die Tests verwenden standardmäßig temporäre SQLite-Dateien. Mit `VEYRA_TEST_POSTGRES_DSN` laufen sie gegen PostgreSQL und legen dort pro Test ein eigenes Schema an. Verwende dafür eine leere lokale Testdatenbank mit Recht zum Anlegen von Schemas. [Testprotokoll und Abnahme](docs/verification.md) · [Backup und Wiederherstellung](docs/operations.md)
+
+## NFC-Waage vorbereiten
+
+Der [Geräte-API-Leitfaden](docs/device-api.md) beschreibt Schlüsselverwaltung, Messvorschläge, Bestätigung und den Python-Simulator. Der [Bedienablauf für 800 × 480](docs/touch-workflow.md) dient als Vorlage für die spätere Touchoberfläche.

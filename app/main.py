@@ -1,25 +1,23 @@
-import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
+from pydantic import Field, StringConstraints, field_validator, model_validator
 
 from .catalog import CATALOG, create_local_color, create_manual, matching_color, set_overrides
 from .db import Database, new_id, timestamp
+from .devices import device_router
+from .spools import Input, SPOOLS, TagCreate, link_nfc, require_spool
 
 ROOT = Path(__file__).resolve().parents[1]
 Brand = Annotated[str, StringConstraints(min_length=1, max_length=150)]
 Name = Annotated[str, StringConstraints(min_length=1, max_length=250)]
 Material = Annotated[str, StringConstraints(min_length=1, max_length=100)]
 Hex = Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$")]
-
-
-class Input(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, allow_inf_nan=False)
 
 
 class ProductPatch(Input):
@@ -53,7 +51,16 @@ class SpoolCreate(Input):
     remaining_weight_g: float | None = Field(default=None, ge=0)
     tare_weight_g: float | None = Field(default=None, ge=0)
     location: str = Field(default="Regal", max_length=120)
-    condition: str | None = Field(default=None, max_length=60)
+    condition: Literal["neu", "angebrochen", "unbekannt"] = "unbekannt"
+
+    @field_validator("condition", mode="before")
+    @classmethod
+    def normalize_condition(cls, value):
+        if value is None:
+            return "unbekannt"
+        if isinstance(value, str):
+            return value.strip().lower() or "unbekannt"
+        return value
 
     @model_validator(mode="after")
     def check_weight(self):
@@ -68,36 +75,6 @@ class BatchCreate(SpoolCreate):
 
 class WeightUpdate(Input):
     remaining_weight_g: float | None = Field(ge=0)
-
-
-class TagCreate(Input):
-    uid: str = Field(max_length=100)
-
-    @field_validator("uid")
-    @classmethod
-    def normalize_uid(cls, uid):
-        normalized = re.sub(r"[-: ]", "", uid).upper()
-        if not re.fullmatch(r"[0-9A-F]{4,80}", normalized) or len(normalized) % 2:
-            raise ValueError("UID muss aus 2 bis 40 Hexadezimal-Bytes bestehen")
-        return normalized
-
-
-SPOOLS = f"""
-    WITH catalog AS ({CATALOG})
-    SELECT s.id, s.variant_id AS product_id, c.brand, c.name, c.material, c.color_name AS color,
-           c.color_hex, c.brand || ' ' || c.name AS product,
-           s.initial_weight_g, s.remaining_weight_g, s.tare_weight_g, s.location,
-           s.condition, s.created_at, s.updated_at, s.deleted_at AS archived_at, n.uid AS nfc_uid
-    FROM spools s JOIN catalog c ON c.id = s.variant_id
-    LEFT JOIN nfc_assignments n ON n.spool_id = s.id AND n.ended_at IS NULL
-"""
-
-
-def require_spool(db, spool_id):
-    spool = db.one(SPOOLS + " WHERE s.deleted_at IS NULL AND s.id = ?", (spool_id,))
-    if spool is None:
-        raise HTTPException(404, "Spule nicht gefunden")
-    return spool
 
 
 def require_product(db, variant_id):
@@ -131,7 +108,13 @@ def create_app(database=None):
         database.migrate()
         yield
 
-    app = FastAPI(title="Veyra", version="0.2.0", lifespan=lifespan)
+    app = FastAPI(title="Veyra", version="0.3.0", lifespan=lifespan)
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(_request, error):
+        details = [{key: entry[key] for key in ("loc", "msg", "type")} for entry in error.errors()]
+        return JSONResponse(status_code=422, content={"detail": details})
+
+    app.include_router(device_router(database))
     app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 
     @app.get("/", include_in_schema=False)
@@ -291,14 +274,7 @@ def create_app(database=None):
     @app.post("/spools/{spool_id}/nfc", status_code=201)
     def assign_nfc(spool_id: str, data: TagCreate):
         with database.connect(write=True) as db:
-            spool = require_spool(db, spool_id)
-            if spool["nfc_uid"] != data.uid:
-                if db.one("SELECT id FROM nfc_assignments WHERE uid = ? AND ended_at IS NULL", (data.uid,)):
-                    raise HTTPException(409, "Dieser NFC-Tag gehört bereits zu einer anderen Spule")
-                now = timestamp()
-                db.execute("UPDATE nfc_assignments SET ended_at = ? WHERE spool_id = ? AND ended_at IS NULL", (now, spool_id))
-                db.execute("INSERT INTO nfc_assignments VALUES (?, ?, ?, ?, NULL)", (new_id(), spool_id, data.uid, now))
-            return {"uid": data.uid, "spool_id": spool_id}
+            return link_nfc(db, spool_id, data.uid)
 
     @app.delete("/spools/{spool_id}/nfc", status_code=204)
     def unlink_nfc(spool_id: str):

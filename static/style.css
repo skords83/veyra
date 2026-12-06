@@ -17,9 +17,10 @@ body { margin: 0; background: var(--bg); color: var(--text); }
 .bar, .intro, .section-head, .actions, .row, nav { display: flex; align-items: center; gap: .75rem; }
 .bar, .intro, .section-head, .row { justify-content: space-between; }
 .bar { min-height: 4.25rem; }
-nav { gap: 1.5rem; }
+nav { flex-wrap: wrap; justify-content: end; gap: .25rem; }
 a { color: var(--accent); text-underline-offset: .22em; }
-nav a { color: var(--muted); text-decoration: none; }
+nav a { color: var(--muted); text-decoration: none; padding: .5rem .65rem; border-radius: .55rem; }
+nav a[aria-current="page"] { color: var(--accent); background: #30251d; }
 nav a:hover { color: var(--text); }
 .brand { color: var(--text); font-weight: 780; letter-spacing: -.06em; font-size: 1.55rem; text-decoration: none; }
 .brand span { color: var(--accent); }
@@ -28,7 +29,6 @@ h1, h2, p { margin: 0; }
 h1 { font-size: clamp(2.25rem, 6vw, 4.3rem); line-height: 1.05; letter-spacing: -.065em; }
 h2 { font-size: 1.2rem; letter-spacing: -.025em; }
 .intro p { margin-top: .6rem; }
-.layout { display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr); align-items: start; gap: 1.1rem; }
 .panel, dialog { border: 1px solid var(--edge); background: var(--panel); border-radius: 1rem; padding: 1.2rem; }
 .panel { scroll-margin-top: 1rem; }
 .section-head { margin-bottom: .85rem; }
@@ -37,7 +37,7 @@ h2 { font-size: 1.2rem; letter-spacing: -.025em; }
 .row-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .row-title { font-weight: 650; }
 #catalog .row { flex-wrap: wrap; }
-.catalog-actions { width: 100%; }
+.catalog-actions { margin-left: auto; }
 .color-preview { display: flex; align-items: end; gap: .7rem; }
 .color-preview label { flex: 1; }
 .color-preview .swatch { flex-basis: 1.8rem; height: 1.8rem; margin-bottom: .45rem; }
@@ -67,9 +67,9 @@ dialog::backdrop { background: #0c0a08c7; }
 .status:empty { display: none; }
 footer { margin: 1.5rem 0 2rem; font-size: .85rem; }
 [hidden] { display: none !important; }
-@media (max-width: 800px) { .layout { grid-template-columns: 1fr; } }
 @media (max-width: 480px) {
   .shell { width: calc(100% - 1.4rem); }
+  nav a { font-size: .85rem; padding-inline: .35rem; }
   .intro { flex-direction: column; align-items: start; }
   .panel { padding: .85rem; }
   .row { gap: .45rem; }
