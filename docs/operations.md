@@ -21,3 +21,13 @@ docker compose exec -T db psql -U veyra -d veyra_restore -c \
 ```
 
 Vergleiche Anzahl und stichprobenartig Lagerort, Restmenge und Tag-Zuordnungen mit deinem Backup-Stand. Für einen App-Test kannst du die Wiederherstellung über `docker compose run -e POSTGRES_DB=veyra_restore -p 127.0.0.1:8788:8000 api` separat öffnen. Stoppe den Testcontainer danach. Eine dauerhafte Umschaltung auf die geprüfte Datenbank erfordert einen entsprechenden Wert für `POSTGRES_DB` im API-Dienst. Sichere die vorhandene Datenbank vor der Umschaltung.
+
+## Docker-Image manuell veröffentlichen
+
+In GitHub unter **Actions → Inventory checks → Run workflow** den Branch **main** auswählen oder mit Schreibzugriff den Workflow per CLI starten:
+
+```bash
+gh workflow run checks.yml --ref main
+```
+
+Der Eintrag erscheint, sobald der Workflow mit `workflow_dispatch` auf dem Default-Branch liegt. Nach erfolgreicher Integration veröffentlicht ein manueller Lauf auf `main` im Repository `skords83/veyra` das AMD64-Image auf GHCR mit `latest` und dem laufbezogenen SHA-Tag. Die Veröffentlichung benötigt nur im Publish-Job Schreibrechte für Packages. Der Build-Workflow **Docker Image CI** erstellt ein lokales Testimage auf dem Runner. Für GHCR ist **Inventory checks** zuständig. Beide Workflows führen keine Bereitstellung aus.

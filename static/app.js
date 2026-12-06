@@ -1,6 +1,8 @@
 const byId = id => document.getElementById(id);
 const search = byId('search');
 const stock = byId('stock');
+const stockControls = byId('stock-controls');
+const stockFilters = [...stockControls.querySelectorAll('[data-filter]')];
 const catalog = byId('catalog');
 const productForm = byId('product-form');
 const spoolForm = byId('spool-form');
@@ -11,6 +13,10 @@ const grams = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
 const pageSize = 12;
 let offset = 0;
 let catalogRequest;
+let stockRequest;
+let spools = [];
+let weightOnly = false;
+const stockOrder = new Intl.Collator('de', { numeric: true, sensitivity: 'base' });
 let selectedProduct;
 let editingSpool;
 let editingProduct;
@@ -84,7 +90,7 @@ function row(title, subtitle, color) {
   const main = element('div', null, 'row-main');
   main.append(element('p', title, 'row-title'), element('small', subtitle));
   item.append(swatch, main);
-  return { item, main };
+  return item;
 }
 
 async function loadCatalog() {
@@ -103,7 +109,7 @@ async function loadCatalog() {
       const title = [product.brand, product.name].join(' · ');
       const source = { ofd: 'OFD', manual: 'Manuell', local: 'Lokale Ergänzung' }[product.source];
       const subtitle = [product.material, product.color_name, source].filter(Boolean).join(' · ');
-      const { item } = row(title, subtitle, product.color_hex);
+      const item = row(title, subtitle, product.color_hex);
       const editLabel = product.source === 'local' ? 'Farbcode ändern' : 'Ändern';
       const edit = action(editLabel, () => openProduct(product));
       if (product.source !== 'local') edit.setAttribute('aria-label', title + ' ändern');
@@ -125,38 +131,122 @@ async function loadCatalog() {
   }
 }
 
-async function loadStock() {
-  message(stock, 'Spulen werden geladen …');
-  try {
-    const spools = await request('/spools');
-    const locations = new Set(spools.map(spool => spool.location).filter(Boolean));
-    byId('summary').textContent = [
-      spools.length === 1 ? '1 Spule' : spools.length + ' Spulen',
-      locations.size === 1 ? '1 Lagerort' : locations.size + ' Lagerorte',
-    ].join(' · ');
-    stock.replaceChildren();
-    for (const spool of spools) {
-      const remaining = spool.remaining_weight_g == null
-        ? 'Restmenge unbekannt' : grams.format(spool.remaining_weight_g) + ' g übrig';
-      const subtitle = [spool.color, remaining, spool.location, spool.nfc_uid ? 'NFC' : null]
-        .filter(Boolean).join(' · ');
-      const { item, main } = row(spool.product, subtitle, spool.color_hex);
-      if (spool.remaining_weight_g != null) {
-        const progress = element('progress');
-        progress.max = spool.initial_weight_g;
-        progress.value = spool.remaining_weight_g;
-        progress.setAttribute('aria-label', 'Restmenge relativ zur Nennfüllmenge');
-        main.append(progress);
-      }
-      item.append(action('Bearbeiten', () => openSpool(null, spool)));
-      stock.append(item);
+function spoolCard(spool) {
+  const title = [spool.brand, spool.name].join(' · ');
+  const item = row(title, [spool.material || 'Material unbekannt', spool.color || 'Farbe unbekannt']
+    .join(' · '), spool.color_hex);
+  item.className = 'spool-card';
+  const swatch = item.querySelector('.swatch');
+  swatch.removeAttribute('aria-hidden');
+  swatch.setAttribute('role', 'img');
+  swatch.setAttribute('aria-label', spool.color_hex ? 'Farbvisualisierung' : 'Farbcode unbekannt');
+
+  const details = [spool.location || 'Ohne Lagerort', spool.condition || 'Ohne Zustand'];
+  if (spool.nfc_uid) details.push('NFC');
+  const metrics = element('div', null, 'spool-metrics');
+  metrics.append(element('p', details.join(' · '), 'muted'));
+  const known = spool.remaining_weight_g != null;
+  metrics.append(element('p', known ? grams.format(spool.remaining_weight_g) + ' g übrig'
+    : 'Restmenge unbekannt', known ? 'weight' : 'muted'));
+  if (known) {
+    const progress = element('progress');
+    progress.max = spool.initial_weight_g;
+    progress.value = spool.remaining_weight_g;
+    progress.setAttribute('aria-label', 'Restmenge relativ zur Nennfüllmenge');
+    metrics.append(progress);
+  }
+  item.append(metrics);
+  if (spool.archived_at) {
+    const date = new Date(spool.archived_at).toLocaleDateString('de-DE');
+    item.append(element('small', 'Archiviert am ' + date));
+  } else {
+    const actions = element('div', null, 'actions spool-actions');
+    const weight = action('Restmenge ändern', () => openSpool(null, spool, true));
+    const edit = action('Bearbeiten', () => openSpool(null, spool));
+    actions.append(weight, edit);
+    item.append(actions);
+  }
+  return item;
+}
+
+function renderStock() {
+  const controls = stockControls.elements;
+  const terms = controls.q.value.toLocaleLowerCase('de').trim().split(/\s+/);
+  const filtered = spools.filter(spool => {
+    const haystack = [spool.brand, spool.name, spool.material, spool.color, spool.location, spool.condition]
+      .join(' ').toLocaleLowerCase('de');
+    return terms.every(term => haystack.includes(term)) && stockFilters.every(filter =>
+      !filter.value || (spool[filter.name] ? 'value:' + spool[filter.name] : 'missing') === filter.value);
+  });
+  const sort = controls.sort.value;
+  filtered.sort((a, b) => {
+    if (sort === 'remaining_weight_g') {
+      return (b.remaining_weight_g ?? -1) - (a.remaining_weight_g ?? -1);
     }
-    if (!spools.length) message(stock, 'Dein Bestand ist leer. Wähle im Katalog ein Filament zur Erfassung.');
+    if (sort === 'updated_at') return b.updated_at.localeCompare(a.updated_at);
+    return stockOrder.compare(a[sort] ?? '', b[sort] ?? '');
+  });
+  byId('stock-count').textContent = filtered.length + ' von ' + spools.length + ' Spulen';
+  const hadCardFocus = stock.contains(document.activeElement);
+  stock.replaceChildren(...filtered.map(spoolCard));
+  if (hadCardFocus) controls.q.focus({ preventScroll: true });
+  if (!filtered.length) {
+    message(stock, spools.length ? 'Keine Spulen passen zur Suche oder zu den Filtern.'
+      : controls.view.value === 'archive' ? 'Das Archiv ist leer.'
+        : 'Dein Bestand ist leer. Wähle im Katalog ein Filament zur Erfassung.');
+  }
+}
+
+async function loadStock() {
+  stockRequest?.abort();
+  const controller = new AbortController();
+  stockRequest = controller;
+  const archived = stockControls.elements.view.value === 'archive';
+  stock.setAttribute('aria-busy', 'true');
+  try {
+    const data = await request(archived ? '/spools?archived=true' : '/spools', { signal: controller.signal });
+    if (controller.signal.aborted) return;
+    spools = data;
+    if (!archived) {
+      const locations = new Set(spools.map(spool => spool.location).filter(Boolean));
+      byId('summary').textContent = [
+        spools.length === 1 ? '1 aktive Spule' : spools.length + ' aktive Spulen',
+        locations.size === 1 ? '1 Lagerort' : locations.size + ' Lagerorte',
+      ].join(' · ');
+    }
+    for (const filter of stockFilters) {
+      const selected = filter.value;
+      const values = [...new Set(spools.map(spool => spool[filter.name] || ''))].sort(stockOrder.compare);
+      filter.replaceChildren(new Option('Alle', ''), ...values.map(value =>
+        new Option(value || 'Ohne Angabe', value ? 'value:' + value : 'missing')));
+      filter.value = [...filter.options].some(option => option.value === selected) ? selected : '';
+    }
+    renderStock();
   } catch (error) {
-    byId('summary').textContent = 'Bestand derzeit nicht verfügbar';
+    if (controller.signal.aborted) return;
+    spools = [];
+    if (!archived) byId('summary').textContent = 'Bestand derzeit nicht verfügbar';
+    byId('stock-count').textContent = '';
     message(stock, 'Spulen konnten nicht geladen werden. ' + error.message);
     stock.append(action('Erneut laden', loadStock));
+  } finally {
+    if (!controller.signal.aborted) stock.setAttribute('aria-busy', 'false');
   }
+}
+
+stockControls.addEventListener('submit', event => event.preventDefault());
+stockControls.addEventListener('input', event => {
+  if (event.target.name === 'view') {
+    byId('stock-count').textContent = '';
+    message(stock, 'Spulen werden geladen …');
+    loadStock();
+  } else if (stock.getAttribute('aria-busy') === 'false' && byId('stock-count').textContent) {
+    renderStock();
+  }
+});
+
+function stockNotice(text) {
+  byId('stock-notice').textContent = text;
 }
 
 function previewColor() {
@@ -219,21 +309,27 @@ submit(productForm, async values => {
   await Promise.all([loadCatalog(), loadStock()]);
 });
 
-function openSpool(product, spool = null) {
+function openSpool(product, spool = null, quickWeight = false) {
+  weightOnly = quickWeight;
+  stockNotice('');
   editingSpool = spool;
   selectedProduct = product;
   spoolForm.reset();
   tagForm.reset();
   status(spoolForm);
   status(tagForm);
-  byId('spool-heading').textContent = spool ? 'Spule bearbeiten' : 'Spulen erfassen';
+  byId('spool-heading').textContent = quickWeight ? 'Restmenge ändern' : spool ? 'Spule bearbeiten' : 'Spulen erfassen';
   byId('selection').textContent = spool
     ? [spool.product, spool.color].filter(Boolean).join(' · ')
     : [product.brand, product.name, product.color_name].filter(Boolean).join(' · ');
-  byId('quantity').hidden = Boolean(spool);
-  tagForm.hidden = !spool;
-  byId('remove').hidden = !spool;
-  byId('remove').textContent = 'Spule löschen';
+  for (const input of spoolForm.querySelectorAll('input')) {
+    const hidden = input.name === 'quantity' ? Boolean(spool)
+      : quickWeight && input.name !== 'remaining_weight_g';
+    input.closest('label').hidden = hidden;
+    input.disabled = hidden;
+  }
+  tagForm.hidden = !spool || quickWeight;
+  byId('remove').hidden = !spool || quickWeight;
   byId('unlink').disabled = !spool?.nfc_uid;
   if (spool) {
     for (const key of ['initial_weight_g', 'remaining_weight_g', 'tare_weight_g', 'location', 'condition']) {
@@ -242,27 +338,35 @@ function openSpool(product, spool = null) {
     tagForm.elements.uid.value = spool.nfc_uid ?? '';
   }
   spoolDialog.showModal();
+  if (quickWeight) spoolForm.elements.remaining_weight_g.select();
 }
 
 submit(spoolForm, async values => {
-  const body = {
-    product_id: editingSpool?.product_id ?? selectedProduct.id,
-    initial_weight_g: Number(values.initial_weight_g),
-    remaining_weight_g: values.remaining_weight_g === '' ? null : Number(values.remaining_weight_g),
-    tare_weight_g: values.tare_weight_g === '' ? null : Number(values.tare_weight_g),
-    location: values.location,
-    condition: values.condition || null,
-  };
-  let result;
-  if (editingSpool) {
-    editingSpool = await request('/spools/' + editingSpool.id, { method: 'PUT', body });
-    result = 'Spule gespeichert.';
+  const remaining = values.remaining_weight_g === '' ? null : Number(values.remaining_weight_g);
+  let result = 'Spule gespeichert.';
+  if (weightOnly) {
+    await request('/spools/' + editingSpool.id, { method: 'PATCH', body: { remaining_weight_g: remaining } });
+    result = 'Restmenge gespeichert.';
   } else {
-    const { ids } = await request('/spools/batch', { method: 'POST', body: { ...body, quantity: Number(values.quantity) } });
-    result = ids.length === 1 ? 'Eine Spule erfasst.' : ids.length + ' Spulen erfasst.';
+    const body = {
+      product_id: editingSpool?.product_id ?? selectedProduct.id,
+      initial_weight_g: Number(values.initial_weight_g),
+      remaining_weight_g: remaining,
+      tare_weight_g: values.tare_weight_g === '' ? null : Number(values.tare_weight_g),
+      location: values.location,
+      condition: values.condition || null,
+    };
+    if (editingSpool) {
+      await request('/spools/' + editingSpool.id, { method: 'PUT', body });
+    } else {
+      const { ids } = await request('/spools/batch', { method: 'POST', body: { ...body, quantity: Number(values.quantity) } });
+      result = ids.length === 1 ? 'Eine Spule erfasst.' : ids.length + ' Spulen erfasst.';
+      stockControls.elements.view.value = 'active';
+    }
   }
+  spoolDialog.close();
+  stockNotice(result);
   await loadStock();
-  status(spoolForm, result);
 });
 
 submit(tagForm, async body => {
@@ -273,16 +377,16 @@ submit(tagForm, async body => {
   status(tagForm, 'Tag gespeichert.');
 });
 
-async function remove(methodPath, button, onSuccess) {
+async function changeSpool(path, method, button, onSuccess) {
   if (spoolDialog.dataset.busy) return;
   button.disabled = true;
   spoolDialog.dataset.busy = 'true';
   try {
-    await request('/spools/' + editingSpool.id + methodPath, { method: 'DELETE' });
+    await request('/spools/' + editingSpool.id + path, { method });
     onSuccess();
     await loadStock();
   } catch (error) {
-    status(methodPath ? tagForm : spoolForm, error.message);
+    status(path === '/nfc' ? tagForm : spoolForm, error.message);
     button.disabled = false;
   } finally {
     delete spoolDialog.dataset.busy;
@@ -290,17 +394,18 @@ async function remove(methodPath, button, onSuccess) {
 }
 
 byId('unlink').addEventListener('click', event => {
-  remove('/nfc', event.currentTarget, () => {
+  changeSpool('/nfc', 'DELETE', event.currentTarget, () => {
     tagForm.reset();
     status(tagForm, 'Tag gelöst.');
   });
 });
 byId('remove').addEventListener('click', event => {
-  if (confirm('Diese Spule aus dem Bestand entfernen?')) {
+  if (!spoolDialog.dataset.busy && confirm('Diese Spule archivieren?')) {
     const button = event.currentTarget;
-    remove('', button, () => {
+    changeSpool('/archive', 'POST', button, () => {
       button.disabled = false;
       spoolDialog.close();
+      stockNotice('Spule archiviert.');
     });
   }
 });

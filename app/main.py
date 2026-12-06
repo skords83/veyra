@@ -66,6 +66,10 @@ class BatchCreate(SpoolCreate):
     quantity: int = Field(ge=1, le=100)
 
 
+class WeightUpdate(Input):
+    remaining_weight_g: float | None = Field(ge=0)
+
+
 class TagCreate(Input):
     uid: str = Field(max_length=100)
 
@@ -83,15 +87,14 @@ SPOOLS = f"""
     SELECT s.id, s.variant_id AS product_id, c.brand, c.name, c.material, c.color_name AS color,
            c.color_hex, c.brand || ' ' || c.name AS product,
            s.initial_weight_g, s.remaining_weight_g, s.tare_weight_g, s.location,
-           s.condition, s.created_at, s.updated_at, n.uid AS nfc_uid
+           s.condition, s.created_at, s.updated_at, s.deleted_at AS archived_at, n.uid AS nfc_uid
     FROM spools s JOIN catalog c ON c.id = s.variant_id
     LEFT JOIN nfc_assignments n ON n.spool_id = s.id AND n.ended_at IS NULL
-    WHERE s.deleted_at IS NULL
 """
 
 
 def require_spool(db, spool_id):
-    spool = db.one(SPOOLS + " AND s.id = ?", (spool_id,))
+    spool = db.one(SPOOLS + " WHERE s.deleted_at IS NULL AND s.id = ?", (spool_id,))
     if spool is None:
         raise HTTPException(404, "Spule nicht gefunden")
     return spool
@@ -222,9 +225,10 @@ def create_app(database=None):
             db.execute("DELETE FROM catalog_overrides WHERE variant_id = ? AND field = ?", (variant_id, field))
 
     @app.get("/spools")
-    def spools():
+    def spools(archived: bool = False):
+        state = "IS NOT NULL" if archived else "IS NULL"
         with database.connect() as db:
-            return db.all(SPOOLS + " ORDER BY s.created_at DESC, s.id")
+            return db.all(SPOOLS + f" WHERE s.deleted_at {state} ORDER BY s.created_at DESC, s.id")
 
     @app.post("/spools", status_code=201)
     def create_spool(data: SpoolCreate):
@@ -253,6 +257,28 @@ def create_app(database=None):
                  data.location, data.condition, timestamp(), spool_id),
             )
             return require_spool(db, spool_id)
+
+    @app.patch("/spools/{spool_id}")
+    def update_weight(spool_id: str, data: WeightUpdate):
+        with database.connect(write=True) as db:
+            spool = require_spool(db, spool_id)
+            weight = data.remaining_weight_g
+            if weight is not None and weight > spool["initial_weight_g"]:
+                raise HTTPException(422, "Restmenge darf die Nennfüllmenge nicht überschreiten")
+            db.execute("UPDATE spools SET remaining_weight_g = ?, updated_at = ? WHERE id = ?",
+                       (weight, timestamp(), spool_id))
+            return require_spool(db, spool_id)
+
+    @app.post("/spools/{spool_id}/archive", status_code=204)
+    def archive_spool(spool_id: str):
+        with database.connect(write=True) as db:
+            now = timestamp()
+            result = db.execute(
+                "UPDATE spools SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",
+                (now, now, spool_id),
+            )
+            if not result.rowcount and not db.one("SELECT id FROM spools WHERE id = ?", (spool_id,)):
+                raise HTTPException(404, "Spule nicht gefunden")
 
     @app.delete("/spools/{spool_id}", status_code=204)
     def delete_spool(spool_id: str):

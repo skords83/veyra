@@ -34,3 +34,10 @@
 
 ## Security and operations
 Secrets via environment, no credentials committed; restrict access by default; health checks, DB backups and restore instructions before production deployment. Hardware, remote access and automatic consumption are out of scope for milestone 1.
+
+## Verwalten physischer Spulen
+
+- Die Bestandsansicht filtert und sortiert die geladenen Spulen im Browser. `GET /spools` liefert aktive Spulen und `GET /spools?archived=true` archivierte Spulen mit `archived_at`.
+- `PATCH /spools/{id}` aktualisiert ausschließlich `remaining_weight_g` und den Änderungszeitpunkt. Die Grenze zur Nennfüllmenge wird innerhalb der Schreibtransaktion geprüft. `PUT /spools/{id}` bleibt für vollständige Änderungen verfügbar.
+- `POST /spools/{id}/archive` nutzt das bestehende Feld `deleted_at`. Der Aufruf kann wiederholt werden und behält aktive NFC-Zuordnungen sowie deren Verlauf. Frühere per `DELETE` entfernte Spulen erscheinen ebenfalls im Archiv. `DELETE` behält sein bisheriges Verhalten und beendet die aktive NFC-Zuordnung.
+- Es ist keine Datenbankmigration erforderlich. OFD, lokale Varianten und bestehende Compose-Volumes verwenden weiter dieselben Tabellen und Daten.

@@ -1,5 +1,6 @@
 name: Inventory checks
 on:
+  workflow_dispatch:
   pull_request:
   push:
     branches: [main]
@@ -113,10 +114,10 @@ jobs:
           docker compose exec -T db createdb -U veyra veyra_restore
           docker compose exec -T db pg_restore --exit-on-error --single-transaction \
             -U veyra -d veyra_restore < /tmp/veyra-ci.dump
-          query='SELECT count(*) FROM spools WHERE deleted_at IS NULL'
+          query='SELECT count(*), count(deleted_at) FROM spools'
           original=$(docker compose exec -T db psql -U veyra -d veyra -Atc "$query")
           restored=$(docker compose exec -T db psql -U veyra -d veyra_restore -Atc "$query")
-          test "$original" = 6
+          test "$original" = "6|1"
           test "$original" = "$restored"
       - name: Compose logs
         if: failure()
@@ -127,7 +128,9 @@ jobs:
   publish:
     name: Publish image to GHCR
     needs: integration
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'skords83/veyra'
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      && github.ref == 'refs/heads/main' && github.repository == 'skords83/veyra'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
