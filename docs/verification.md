@@ -6,6 +6,13 @@
 - `node --check static/app.js` und `python -m compileall -q app tests` erfolgreich.
 - Die Integrationssuite prüft drei echte OFD-Varianten, Dry-Run, Wiederholung, Quelländerungen mit lokalen Overrides, abgelehnte UUID-Duplikate, Suche und Filter, atomare Serienerfassung, Restmenge und Lagerort, einen neuen App-Lebenszyklus über dieselbe Datenbankdatei sowie gleichzeitige NFC-Zuordnungen, Tag-Wechsel und Verlauf.
 
+## Auf GitHub Actions ausgeführt
+
+- Python 3.12 mit je fünf erfolgreichen Integrationstests auf SQLite und PostgreSQL 17. Docker Compose startete beide Dienste mit Healthchecks. Nach dem Neustart von PostgreSQL und API blieben die beiden zuvor per HTTP angelegten Spulen erhalten. [Erster Lauf](https://github.com/skords83/veyra/actions/runs/47587299105)
+- Vollständiger OFD-Snapshot als Dry-Run, Schreibimport und Wiederholung auf PostgreSQL 17. Die Abdeckung blieb gleich, der Import meldete keine abgelehnten Zeilen. Der Wiederholungslauf meldete 16.071 unveränderte Varianten und keine Neuanlagen oder Updates. [Importprotokoll](https://github.com/skords83/veyra/actions/runs/47587418939/job/145885607632#step:9:1)
+
+- Chromium mit Playwright bei 390 und 1440 Pixeln Breite. Geprüft wurden Katalogsuche, Serienerfassung, Änderung der Restmenge, NFC-Zuordnung und Anzeige nach Reload. Danach stellte `pg_restore` den Custom-Dump in einer separaten Datenbank wieder her. Beide Datenbanken enthielten vier aktive Spulen. [Erfolgreicher Gesamtlauf](https://github.com/skords83/veyra/actions/runs/47587705119)
+
 ## Lokale Abnahme
 
 1. Compose starten und `/health` öffnen. Einen OFD-Dry-Run prüfen, importieren und den Import wiederholen. Die Wiederholung sollte für die erfolgreich importierten Daten unveränderte Varianten melden.
@@ -17,6 +24,6 @@
 
 ## Verbleibende Einschränkungen
 
-Podman konnte in der lokalen Sandbox sein Laufzeitverzeichnis nicht anlegen. Netzwerk-Sockets waren eingeschränkt. Die lokale Prüfung lief daher mit SQLite und HTTP über den ASGI-Testclient. Der vollständige OFD-Snapshot war als Download in der Shell nicht verfügbar. Die Abdeckung wurde am veröffentlichten Git-Baum geprüft, die Tests nutzen den dokumentierten Originalausschnitt. Manuelle Browserabnahme sowie Backup und Restore wurden hier nicht ausgeführt.
+Podman konnte in der lokalen Sandbox sein Laufzeitverzeichnis nicht anlegen. Netzwerk-Sockets waren eingeschränkt. Die lokale Prüfung lief daher mit SQLite und HTTP über den ASGI-Testclient. Der vollständige OFD-Snapshot wurde auf GitHub Actions importiert. Die lokale Integrationssuite nutzt den dokumentierten Originalausschnitt. Die manuelle Browserabnahme bleibt offen.
 
 Der Stand verwendet die FastAPI- und Compose-Grundidee des vorhandenen Prototyps. GitHubs `main` enthielt nur die Projektgrundlagen, das lokale Verzeichnis enthielt den separaten Prototyp und kein nutzbares Git-Metadatenverzeichnis. Eine Prototyp-ZIP wurde nicht bereitgestellt. Deployment auf Loki, Hardware und Druckerintegration bleiben offen.

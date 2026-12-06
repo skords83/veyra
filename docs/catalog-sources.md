@@ -16,6 +16,8 @@ Die Zahlen stammen aus den vollständigen Git-Teilbäumen der drei Marken am gep
 | [eSUN 3D](https://github.com/SimplyPrint/open-filament-database/tree/dataset-v2026.12.04/data/esun_3d) | 10 | 46 | 444 | PLA+ · Black |
 | [Bambu Lab](https://github.com/SimplyPrint/open-filament-database/tree/dataset-v2026.12.04/data/bambu_lab) | 12 | 50 | 303 | PLA Basic · Jade White |
 
+Der vollständige Import auf PostgreSQL 17 bestätigte 582 importierte Varianten aus 61 SUNLU-Produktlinien, 444 aus 45 eSUN-Produktlinien und 303 aus 49 Bambu-Lab-Produktlinien. Der Quellbaum enthält zusätzlich Produktlinien ohne Varianten. Über alle Hersteller meldete die Wiederholung 16.071 unveränderte Varianten. Der Import meldete keine abgelehnten Datensätze. [CI-Importprotokoll](https://github.com/skords83/veyra/actions/runs/47587418939/job/145885607632#step:9:1)
+
 Die Test-Fixture enthält je eine Originalvariante samt Hersteller, Material und Produktlinie. Die Bestandsabdeckung für konkrete vorhandene Spulen hängt von deren Produkt- und Farbnamen ab.
 
 ### Importregeln
