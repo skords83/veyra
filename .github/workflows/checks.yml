@@ -68,6 +68,56 @@ jobs:
           spools = json.load(urlopen("http://127.0.0.1:8787/spools", timeout=10))
           assert {spool["id"] for spool in spools} == ids
           PY
+      - name: Import the complete pinned OFD snapshot
+        env:
+          POSTGRES_PASSWORD: local_ci_only
+        run: |
+          revision=dataset-v2026.12.04
+          git clone --depth 1 --branch "$revision" https://github.com/SimplyPrint/open-filament-database.git /tmp/ofd-source
+          ofd_import() {
+            docker compose run --rm --no-deps -T -v /tmp/ofd-source:/snapshot:ro api \
+              python -m app.import_ofd /snapshot --revision "$revision" "$@"
+          }
+          ofd_import --dry-run > /tmp/veyra-dry-run.json || test "$?" = 2
+          ofd_import > /tmp/veyra-import.json || test "$?" = 2
+          ofd_import > /tmp/veyra-repeat.json || test "$?" = 2
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          def report(name):
+              return json.loads(Path(f"/tmp/veyra-{name}.json").read_text())
+
+          first = report("import")
+          repeat = report("repeat")
+          for brand in ("SUNLU", "eSUN 3D", "Bambu Lab"):
+              assert first["coverage"][brand]["variants"] > 100, first["coverage"]
+          print("Coverage:", {brand: first["coverage"][brand] for brand in ("SUNLU", "eSUN 3D", "Bambu Lab")})
+          print("Rejected rows:", len(first["rejected"]))
+          print("Rows requiring review:", len(first["review"]))
+          print("Unchanged on repetition:", repeat["unchanged"])
+          assert report("dry-run")["coverage"] == first["coverage"] == repeat["coverage"]
+          assert repeat["created"] == repeat["updated"] == 0
+          assert repeat["unchanged"] == sum(row["variants"] for row in repeat["coverage"].values())
+          PY
+      - name: Browser smoke test
+        run: |
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+          python tests/browser_smoke.py
+      - name: Backup and restore
+        env:
+          POSTGRES_PASSWORD: local_ci_only
+        run: |
+          docker compose exec -T db pg_dump -U veyra -d veyra --format=custom > /tmp/veyra-ci.dump
+          docker compose exec -T db createdb -U veyra veyra_restore
+          docker compose exec -T db pg_restore --exit-on-error --single-transaction \
+            -U veyra -d veyra_restore < /tmp/veyra-ci.dump
+          query='SELECT count(*) FROM spools WHERE deleted_at IS NULL'
+          original=$(docker compose exec -T db psql -U veyra -d veyra -Atc "$query")
+          restored=$(docker compose exec -T db psql -U veyra -d veyra_restore -Atc "$query")
+          test "$original" = 4
+          test "$original" = "$restored"
       - name: Compose logs
         if: failure()
         env:

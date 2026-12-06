@@ -218,22 +218,24 @@ submit(spoolForm, async values => {
     location: values.location,
     condition: values.condition || null,
   };
+  let result;
   if (editingSpool) {
     editingSpool = await request('/spools/' + editingSpool.id, { method: 'PUT', body });
-    status(spoolForm, 'Spule gespeichert.');
+    result = 'Spule gespeichert.';
   } else {
     const { ids } = await request('/spools/batch', { method: 'POST', body: { ...body, quantity: Number(values.quantity) } });
-    status(spoolForm, ids.length === 1 ? 'Eine Spule erfasst.' : ids.length + ' Spulen erfasst.');
+    result = ids.length === 1 ? 'Eine Spule erfasst.' : ids.length + ' Spulen erfasst.';
   }
   await loadStock();
+  status(spoolForm, result);
 });
 
 submit(tagForm, async body => {
   const data = await request('/spools/' + editingSpool.id + '/nfc', { method: 'POST', body });
   tagForm.elements.uid.value = data.uid;
   byId('unlink').disabled = false;
-  status(tagForm, 'Tag gespeichert.');
   await loadStock();
+  status(tagForm, 'Tag gespeichert.');
 });
 
 async function remove(methodPath, button, onSuccess) {
