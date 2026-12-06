@@ -29,7 +29,7 @@
           <label>Filament suchen<input name="q" type="search" maxlength="200" placeholder="Hersteller, Material, Farbe …"></label>
           <div class="fields">
             <label>Material<input name="material" maxlength="100" placeholder="Alle Materialien"></label>
-            <label>Quelle<select name="source"><option value="">Alle Quellen</option><option value="ofd">Open Filament Database</option><option value="manual">Manuell</option></select></label>
+            <label>Quelle<select name="source"><option value="">Alle Quellen</option><option value="ofd">Open Filament Database</option><option value="manual">Manuell</option><option value="local">Lokale Ergänzung</option></select></label>
           </div>
           <button type="submit">Suchen</button>
         </form>
@@ -42,13 +42,15 @@
   <dialog id="product-dialog" aria-labelledby="product-heading">
     <form id="product-form">
       <h2 id="product-heading">Filament anlegen</h2>
+      <p id="product-line" class="muted" hidden></p>
       <label>Hersteller<input name="brand" required maxlength="150"></label>
       <label>Produktlinie<input name="name" required maxlength="250"></label>
-      <div class="fields">
-        <label>Material<input name="material" maxlength="100"></label>
-        <label>Farbname<input name="color_name" maxlength="150"></label>
+      <label>Material<input name="material" maxlength="100"></label>
+      <label>Farbname<input name="color_name" maxlength="150"></label>
+      <div class="color-preview">
+        <label>Farbcode<input name="color_hex" placeholder="#RRGGBB" pattern="#[0-9A-Fa-f]{6}" maxlength="7" spellcheck="false"></label>
+        <span id="color-preview" class="swatch" role="img" aria-label="Farbcode unbekannt"></span>
       </div>
-      <label>Farbcode<input name="color_hex" placeholder="#RRGGBB" pattern="#[0-9A-Fa-f]{6}" maxlength="7"></label>
       <p class="status" role="status"></p>
       <div class="actions"><button type="button" data-close>Abbrechen</button><button class="primary">Speichern</button></div>
     </form>

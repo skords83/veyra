@@ -108,6 +108,58 @@ class InventoryTest(unittest.TestCase):
         self.assertEqual(len(report["rejected"]), 2)
         self.assertEqual(report["created"], 2)
 
+    def test_local_color_reuses_line_and_survives_import(self):
+        import_snapshot(self.database, self.snapshot, REVISION)
+        imported = self.call("GET", "/products?q=Sunlu+black", 200)[0]
+        original_path = f"/products/{imported['id']}"
+        original = self.call("GET", original_path, 200)
+        spool_id = self.call("POST", "/spools", 201, json=self.spool_fields(imported["id"]))["id"]
+        spool_path = f"/spools/{spool_id}"
+        spool = self.call("GET", spool_path, 200)
+        path = f"/filament-products/{imported['filament_id']}/variants"
+        self.call("POST", "/filament-products/missing/variants", 404, json={"color_name": "Orange"})
+        self.call("POST", path, 422, json={"color_name": " "})
+        self.call("POST", path, 422, json={"color_name": "Orange", "color_hex": "orange"})
+        self.call("POST", path, 422, json={"color_name": "Orange", "sku": "invalid"})
+        self.call("POST", path, 409, json={"color_name": " bLACK "})
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            responses = list(pool.map(
+                lambda name: self.client.post(path, json={"color_name": name}), ["Orange", " orange "],
+            ))
+        self.assertEqual(sorted(response.status_code for response in responses), [201, 409])
+        local = next(response.json() for response in responses if response.status_code == 201)
+        self.assertEqual(local["filament_id"], imported["filament_id"])
+        self.assertEqual(local["color_name"].casefold(), "orange")
+        self.assertIsNone(local["color_hex"])
+        self.assertEqual(self.call("GET", "/products?source=local", 200), [local])
+        local_path = f"/products/{local['id']}"
+        self.call("PATCH", local_path, 422, json={"name": "Andere Linie", "color_hex": "#121212"})
+        self.assertIsNone(self.call("GET", local_path, 200)["color_hex"])
+        edited = self.call("PATCH", local_path, 200, json={"color_hex": "#121212"})
+        self.assertIsNone(edited["provenance"])
+        self.assertEqual(edited["color_hex"], "#121212")
+        self.call("POST", "/spools", 201, json=self.spool_fields(local["id"]))
+        self.assertEqual(self.call("GET", original_path, 200), original)
+        self.assertEqual(self.call("GET", spool_path, 200), spool)
+        with self.database.connect() as db:
+            self.assertEqual(db.one("SELECT COUNT(*) AS count FROM manufacturers")["count"], 3)
+            self.assertEqual(db.one("SELECT COUNT(*) AS count FROM filament_products")["count"], 3)
+
+        payload = json.loads((self.snapshot / VARIANT).read_text())
+        payload.update(id="orange", uuid=str(uuid4()), name="Orange", color_hex="#343434")
+        new = self.snapshot / VARIANT.parent.parent / "orange" / "variant.json"
+        new.parent.mkdir()
+        new.write_text(json.dumps(payload))
+        report = import_snapshot(self.database, self.snapshot, REVISION)
+        self.assertEqual((report["created"], report["unchanged"]), (1, 3))
+        self.assertEqual(report["review"], [{"path": new.relative_to(self.snapshot).as_posix(),
+                                             "similar_local_ids": [local["id"]]}])
+        self.assertEqual(self.call("GET", local_path, 200), edited)
+        self.assertEqual(self.call("GET", original_path, 200), original)
+        self.assertEqual(self.call("GET", spool_path, 200), spool)
+        self.assertIsNone(self.call("PATCH", local_path, 200, json={"color_hex": None})["color_hex"])
+
     def test_batch_weight_location_and_restart(self):
         import_snapshot(self.database, self.snapshot, REVISION)
         result = self.call("GET", "/products?q=Jade+White", 200)

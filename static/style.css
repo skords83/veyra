@@ -36,6 +36,11 @@ h2 { font-size: 1.2rem; letter-spacing: -.025em; }
 .row:last-child { border-bottom: 0; }
 .row-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .row-title { font-weight: 650; }
+#catalog .row { flex-wrap: wrap; }
+.catalog-actions { width: 100%; }
+.color-preview { display: flex; align-items: end; gap: .7rem; }
+.color-preview label { flex: 1; }
+.color-preview .swatch { flex-basis: 1.8rem; height: 1.8rem; margin-bottom: .45rem; }
 .muted, small, footer { color: var(--muted); }
 small { display: block; }
 .swatch { flex: 0 0 1.8rem; height: 1.8rem; border: 1px solid #82756b; border-radius: 50%; background: repeating-linear-gradient(45deg, #36312c 0 3px, #51483d 3px 5px); }

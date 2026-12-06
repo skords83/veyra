@@ -14,6 +14,7 @@ let catalogRequest;
 let selectedProduct;
 let editingSpool;
 let editingProduct;
+let addingColorTo;
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -100,14 +101,17 @@ async function loadCatalog() {
     catalog.replaceChildren();
     for (const product of products.slice(0, pageSize)) {
       const title = [product.brand, product.name].join(' · ');
-      const source = product.source === 'ofd' ? 'OFD' : 'Manuell';
+      const source = { ofd: 'OFD', manual: 'Manuell', local: 'Lokale Ergänzung' }[product.source];
       const subtitle = [product.material, product.color_name, source].filter(Boolean).join(' · ');
       const { item } = row(title, subtitle, product.color_hex);
-      const edit = action('Ändern', () => openProduct(product));
-      edit.setAttribute('aria-label', title + ' ändern');
+      const editLabel = product.source === 'local' ? 'Farbcode ändern' : 'Ändern';
+      const edit = action(editLabel, () => openProduct(product));
+      if (product.source !== 'local') edit.setAttribute('aria-label', title + ' ändern');
       const add = action('Erfassen', () => openSpool(product), 'primary');
       add.setAttribute('aria-label', title + ' erfassen');
-      item.append(edit, add);
+      const actions = element('div', null, 'actions catalog-actions');
+      actions.append(action('Farbe hinzufügen', () => openProduct(null, product)), edit, add);
+      item.append(actions);
       catalog.append(item);
     }
     if (!products.length) message(catalog, 'Keine Filamente gefunden. Suche anpassen oder Filament anlegen.');
@@ -155,21 +159,52 @@ async function loadStock() {
   }
 }
 
-function openProduct(product = null) {
+function previewColor() {
+  const value = productForm.elements.color_hex.value;
+  const valid = /^#[0-9a-f]{6}$/i.test(value);
+  const preview = byId('color-preview');
+  preview.style.background = valid ? value : '';
+  preview.setAttribute('aria-label', valid ? 'Farbvorschau ' + value : 'Farbcode unbekannt');
+}
+
+productForm.elements.color_hex.addEventListener('input', previewColor);
+
+function openProduct(product = null, line = null) {
   editingProduct = product;
+  addingColorTo = line;
   productForm.reset();
   status(productForm);
-  byId('product-heading').textContent = product ? 'Filament ändern' : 'Filament anlegen';
-  if (product) {
-    for (const key of ['brand', 'name', 'material', 'color_name', 'color_hex']) {
-      productForm.elements[key].value = product[key] ?? '';
-    }
+  const localEdit = product?.source === 'local';
+  byId('product-heading').textContent = line ? 'Farbe hinzufügen'
+    : localEdit ? 'Farbcode ändern' : product ? 'Filament ändern' : 'Filament anlegen';
+  const context = byId('product-line');
+  context.hidden = !line && !localEdit;
+  const selectedLine = line ?? product;
+  context.textContent = selectedLine ? [
+    selectedLine.line_brand, selectedLine.line_name, selectedLine.line_material, localEdit && product.color_name,
+  ].filter(Boolean).join(' · ') : '';
+  for (const key of ['brand', 'name', 'material', 'color_name', 'color_hex']) {
+    const input = productForm.elements[key];
+    input.disabled = (line || localEdit) && ['brand', 'name', 'material'].includes(key)
+      || localEdit && key === 'color_name';
+    input.closest('label').hidden = input.disabled;
+    input.value = product?.[key] ?? '';
   }
+  productForm.elements.color_name.required = Boolean(line);
+  previewColor();
   productDialog.showModal();
 }
 
 submit(productForm, async values => {
   const data = Object.fromEntries(Object.entries(values).map(([field, value]) => [field, value.trim() || null]));
+  if (addingColorTo) {
+    const product = await request('/filament-products/' + encodeURIComponent(addingColorTo.filament_id) + '/variants',
+      { method: 'POST', body: data });
+    productDialog.close();
+    openSpool(product);
+    await loadCatalog();
+    return;
+  }
   if (editingProduct) {
     const changes = Object.fromEntries(Object.entries(data).filter(
       ([field, value]) => value !== editingProduct[field],

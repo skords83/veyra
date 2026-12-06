@@ -10,7 +10,8 @@ def effective(field, original):
     )
 
 
-CATALOG = "SELECT v.id, v.source, " + ", ".join(
+CATALOG = """SELECT v.id, v.source, v.filament_id, m.name AS line_brand,
+    p.name AS line_name, p.material AS line_material, """ + ", ".join(
     effective(field, original) for field, original in zip(
         FIELDS, ("m.name", "p.name", "p.material", "v.color_name", "v.color_hex")
     )
@@ -21,6 +22,30 @@ CATALOG = "SELECT v.id, v.source, " + ", ".join(
     f"LEFT JOIN catalog_overrides o_{field} ON o_{field}.variant_id = v.id "
     f"AND o_{field}.field = '{field}'" for field in FIELDS
 )
+
+
+def matching_color(db, filament_id, color_name):
+    normalized = " ".join(color_name.split()).casefold()
+    colors = db.all(
+        """SELECT v.color_name, o.value AS override_name FROM variants v
+           LEFT JOIN catalog_overrides o ON o.variant_id = v.id AND o.field = 'color_name'
+           WHERE v.filament_id = ?""",
+        (filament_id,),
+    )
+    return any(
+        " ".join(value.split()).casefold() == normalized
+        for color in colors for value in color.values() if value is not None
+    )
+
+
+def create_local_color(db, filament_id, color_name, color_hex):
+    variant_id = f"local:{new_id()}"
+    db.execute(
+        """INSERT INTO variants (id, filament_id, color_name, color_hex, source)
+           VALUES (?, ?, ?, ?, 'local')""",
+        (variant_id, filament_id, color_name, color_hex),
+    )
+    return db.one(f"SELECT * FROM ({CATALOG}) catalog WHERE id = ?", (variant_id,))
 
 
 def create_manual(db, data):

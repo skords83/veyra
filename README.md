@@ -40,6 +40,14 @@ docker compose run --rm --no-deps -T -v "$snapshot:/snapshot:ro" api \
 
 Die Vorschau benötigt das durch den App-Start angelegte Schema. Der Import gibt einen JSON-Bericht mit Abdeckung, neuen, aktualisierten und unveränderten Varianten sowie Einträgen zur Prüfung aus. Fehlerhafte Zeilen werden ausgelassen, gültige Varianten gemeinsam geschrieben. Ein Bericht mit abgelehnten Zeilen liefert Exitcode 2. Die Anwendung startet mit leerem Katalog und legt keine Beispieldaten an. [Datenquellen und Importregeln](docs/catalog-sources.md)
 
+## Fehlende Farbe ergänzen
+
+Suche im Katalog nach Hersteller, Produktlinie und Material, etwa **Creality Hyper ABS** mit dem Materialfilter **ABS**. Wähle bei einem Treffer **Farbe hinzufügen**. Gib den Farbnamen ein, etwa **Orange**, und lasse den Farbcode leer, wenn kein bestätigter HEX-Wert vorliegt. Sobald du einen gültigen Wert im Format `#RRGGBB` eingibst, erscheint die Vorschau. Nach dem Speichern öffnet sich die Spulenerfassung für die neue Variante. Du kannst sie schließen und später über **Erfassen** öffnen.
+
+Mit dem Quellenfilter **Lokale Ergänzung** findest du selbst hinzugefügte Farben. Über **Farbcode ändern** kannst du den Code setzen, korrigieren oder leeren. Veyra prüft Farbnamen innerhalb derselben Produktlinie und behandelt Unterschiede bei Groß-/Kleinschreibung und Leerraum als Dublette. Mehrere Farben dürfen denselben HEX-Wert haben.
+
+Die Ergänzung referenziert die vorhandene Produktlinie und verwendet das bestehende Datenbankschema. Für eine Installation des ersten Meilensteins genügt ein Update des API-Images mit dem vorhandenen `pgdata`-Volume. [Importregeln](docs/catalog-sources.md)
+
 ## Entwicklung
 
 ```bash

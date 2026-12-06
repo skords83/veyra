@@ -27,3 +27,9 @@
 Podman konnte in der lokalen Sandbox sein Laufzeitverzeichnis nicht anlegen. Netzwerk-Sockets waren eingeschränkt. Die lokale Prüfung lief daher mit SQLite und HTTP über den ASGI-Testclient. Der vollständige OFD-Snapshot wurde auf GitHub Actions importiert. Die lokale Integrationssuite nutzt den dokumentierten Originalausschnitt. Die manuelle Browserabnahme bleibt offen.
 
 Der Stand verwendet die FastAPI- und Compose-Grundidee des vorhandenen Prototyps. GitHubs `main` enthielt nur die Projektgrundlagen, das lokale Verzeichnis enthielt den separaten Prototyp und kein nutzbares Git-Metadatenverzeichnis. Eine Prototyp-ZIP wurde nicht bereitgestellt. Deployment auf Loki, Hardware und Druckerintegration bleiben offen.
+
+## Lokale Farbvarianten
+
+- `python -m unittest discover -s tests -v` bestand lokal mit sechs SQLite-Tests. Der neue Test prüft parallele Dublettenversuche, die gemeinsame Produktlinien-ID, unveränderte OFD-Daten und Spulen sowie den erneuten Import mit einer inzwischen von OFD gelieferten gleichnamigen Farbe.
+- `node --check static/app.js` bestand. `python tests/browser_smoke.py` bestand lokal mit Chromium gegen eine temporäre SQLite-Instanz mit OFD-Fixture. Die neue Strecke prüft bei 390 und 1440 Pixeln Dublettenmeldung, unmittelbar folgende Spulenerfassung, Quellenfilter, Live-Vorschau und Speicherung des HEX-Werts.
+- Der CI-Workflow führt dieselben Integrationstests zusätzlich auf PostgreSQL im Compose-Stack aus und prüft die Sicherung und Wiederherstellung des Bestands inklusive der beiden neuen Browser-Testspulen.

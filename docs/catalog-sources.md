@@ -24,8 +24,10 @@ Die Test-Fixture enthält je eine Originalvariante samt Hersteller, Material und
 
 Der Adapter liest `data/<hersteller>/<material>/<produkt>/<farbe>/variant.json` und die zugehörigen Stammdaten. Er prüft für den lokalen Katalog benötigte Felder, UUIDs und Farbcodes. Bei mehrfarbigen Varianten bleibt das einzelne Farbfeld leer. Durchmesser, Größen und Slicer-Einstellungen bleiben im Upstream. Die Spulennennmenge wird bei der Erfassung eingegeben.
 
-Jede Variante erhält einen Quellverweis mit Revision, Pfad, Zeitstempeln und SHA-256 über die gelesenen Quellobjekte. Die Revision wird beim Aufruf übergeben. Git stellt für einen Checkout mit festem Tag oder Commit die Objektintegrität sicher. Der Befehl überprüft die übergebene Revision eines beliebigen Verzeichnisses nicht separat.
+Jede importierte Variante erhält einen Quellverweis mit Revision, Pfad, Zeitstempeln und SHA-256 über die gelesenen Quellobjekte. Die Revision wird beim Aufruf übergeben. Git stellt für einen Checkout mit festem Tag oder Commit die Objektintegrität sicher. Der Befehl überprüft die übergebene Revision eines beliebigen Verzeichnisses nicht separat.
 
 Wiederholungen derselben Revision überspringen unveränderte Datensätze. Lokale Feldänderungen liegen separat und haben Vorrang. Gleichnamige unabhängige Varianten bleiben getrennt und erscheinen im Prüfbericht. Doppelte UUIDs im Snapshot werden abgelehnt. Bekannte `moved_from`-Fälle erscheinen zur manuellen Prüfung und werden ausgelassen. Fehlende Varianten werden beim Abgleich nicht gelöscht. Jede Ausführung mit Schreibzugriff protokolliert ihren Bericht in `import_runs`.
+
+Über **Farbe hinzufügen** angelegte Varianten verwenden die vorhandene Produktlinien-ID, einen eigenen Namensraum `local:` und die Quelle `local`. OFD-Importe lassen diese Variantendatensätze erhalten. Liefert eine spätere Revision einen gleichnamigen OFD-Eintrag, bleibt die lokale Variante samt ihrer Spulenzuordnungen bestehen. Der Import führt den OFD-Eintrag separat und meldet die Ähnlichkeit im Prüfbericht.
 
 SpoolmanDB bleibt eine mögliche weitere Katalogquelle. Druckerprofile bleiben ein eigener Datenbereich für einen späteren Meilenstein.
