@@ -1,0 +1,75 @@
+name: Inventory checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: python -m pip install -r requirements-dev.txt
+      - name: SQLite integration tests and JavaScript syntax
+        run: |
+          python -m unittest discover -s tests -v
+          node --check static/app.js
+      - name: Start the local Compose stack
+        env:
+          POSTGRES_PASSWORD: local_ci_only
+        run: docker compose up -d --build --wait --wait-timeout 120
+      - name: PostgreSQL integration tests
+        env:
+          POSTGRES_PASSWORD: local_ci_only
+        run: |
+          docker compose exec -T db createdb -U veyra veyra_test
+          docker compose run --rm --no-deps -T \
+            -v "$PWD/tests:/srv/tests:ro" -v "$PWD/requirements-dev.txt:/srv/requirements-dev.txt:ro" \
+            -e VEYRA_TEST_POSTGRES_DSN=postgresql://veyra:local_ci_only@db/veyra_test api \
+            sh -ec 'python -m venv /tmp/test-env
+              /tmp/test-env/bin/pip install -r requirements-dev.txt
+              /tmp/test-env/bin/python -m unittest discover -s tests -v'
+      - name: Check persistence across container restart
+        env:
+          POSTGRES_PASSWORD: local_ci_only
+        run: |
+          docker compose run --rm --no-deps -T -v "$PWD/tests/fixtures/ofd:/snapshot:ro" api \
+            python -m app.import_ofd /snapshot --revision dataset-v2026.12.04
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from urllib.request import Request, urlopen
+
+          base = "http://127.0.0.1:8787"
+          product = json.load(urlopen(base + "/products?q=Jade+White", timeout=10))[0]
+          request = Request(base + "/spools/batch", method="POST",
+                            headers={"Content-Type": "application/json"},
+                            data=json.dumps({"product_id": product["id"],
+                                             "initial_weight_g": 1000, "quantity": 2}).encode())
+          with urlopen(request, timeout=10) as response:
+              Path("/tmp/veyra-ci-spools.json").write_text(json.dumps(json.load(response)["ids"]))
+          PY
+          docker compose stop api
+          docker compose restart db
+          docker compose up -d --wait --wait-timeout 120 db
+          docker compose up -d --wait --wait-timeout 120
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from urllib.request import urlopen
+
+          ids = set(json.loads(Path("/tmp/veyra-ci-spools.json").read_text()))
+          assert len(ids) == 2
+          spools = json.load(urlopen("http://127.0.0.1:8787/spools", timeout=10))
+          assert {spool["id"] for spool in spools} == ids
+          PY
+      - name: Compose logs
+        if: failure()
+        env:
+          POSTGRES_PASSWORD: local_ci_only
+        run: docker compose logs
