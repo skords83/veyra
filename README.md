@@ -16,6 +16,16 @@ Die Oberfläche läuft unter `http://127.0.0.1:8787/`. `/health` prüft die Date
 
 Die Anwendung wendet SQL-Migrationen beim Start an. Das benannte Volume `pgdata` enthält den Bestand. `docker compose down` behält das Volume. Der lokale Prototyp 0.1 war ein separater Stand mit eigener Tabellenstruktur. Für diesen Entwicklungsstand ein frisches Volume verwenden. Eine Konvertierung von Prototyp-Daten ist offen.
 
+## Installation mit Dockhand
+
+Veyra veröffentlicht ein Image für `linux/amd64` unter `ghcr.io/skords83/veyra`. Nach bestandenen Integrationstests veröffentlicht GitHub Actions Builds von `main` unter `latest` und dem eindeutigen Tag `sha-<commit-sha>-<run-id>-<run-attempt>`. Jeder Versuch erhält einen eigenen Commit-Tag. `latest` verweist auf den zuletzt veröffentlichten Build.
+
+1. Wähle in Dockhand eine Docker-Umgebung auf einem AMD64-Host. Lege unter **Stacks** einen Stack namens `veyra` an und füge [compose.dockhand.yaml](compose.dockhand.yaml) in den YAML-Editor ein.
+2. Setze in den Umgebungsvariablen des Stacks ein langes, zufälliges `POSTGRES_PASSWORD`. Bei einem privaten GHCR-Paket hinterlege in Dockhand für `ghcr.io` den GitHub-Benutzernamen und einen klassischen Personal Access Token mit `read:packages`. Das GitHub-Konto braucht Lesezugriff auf das Paket. Ein öffentliches Paket lässt sich ohne Anmeldung ziehen.
+3. Deploye den Stack. Auf dem Docker-Host ist Veyra unter `http://127.0.0.1:8787/` erreichbar. Für den Zugriff von einem anderen Rechner kannst du einen SSH-Tunnel zum Docker-Host verwenden. Veyra hat keine eigene Anmeldung. Der Bestand bleibt im Stack-Volume `pgdata`.
+
+Für eine feste Version setze `VEYRA_IMAGE` auf `ghcr.io/skords83/veyra:sha-<commit-sha>-<run-id>-<run-attempt>` oder auf eine Referenz mit `@sha256:<digest>`. Um mit `latest` zu aktualisieren, aktiviere beim erneuten Deploy in Dockhand **Re-pull images** und **Force redeployment**. [Dockhand-Handbuch](https://dockhand.pro/manual/)
+
 ## Katalogdaten einlesen
 
 ```bash

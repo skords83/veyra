@@ -123,3 +123,31 @@ jobs:
         env:
           POSTGRES_PASSWORD: local_ci_only
         run: docker compose logs
+
+  publish:
+    name: Publish image to GHCR
+    needs: integration
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'skords83/veyra'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: veyra-ghcr
+    env:
+      IMAGE: ghcr.io/skords83/veyra
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Build and publish the AMD64 image
+        run: |
+          commit_tag="sha-$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker buildx build --platform linux/amd64 --push \
+            --tag "$IMAGE:$commit_tag" --tag "$IMAGE:latest" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" .
