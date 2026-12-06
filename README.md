@@ -2,6 +2,8 @@
 
 Lokaler Filamentkatalog und Bestand für physische 3D-Druck-Spulen. Veyra bietet Katalogsuche, lokale Farbvarianten, Serienerfassung und die Verwaltung einzelner Spulen mit Restmenge, Lagerort, Zustand und NFC-Zuordnung.
 
+Die [Firmware für die 7-Zoll-Filamentwaage](firmware/README.md) hat ein eigenes Build- und Einrichtungsprojekt.
+
 ## Lokal mit Docker Compose starten
 
 Voraussetzungen sind Docker mit Compose v2 und ein freier lokaler Port.

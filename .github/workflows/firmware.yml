@@ -1,0 +1,21 @@
+name: Firmware build
+on:
+  pull_request:
+    paths:
+      - 'firmware/**'
+      - '.github/workflows/firmware.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  waveshare:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PlatformIO
+        run: python -m pip install -r firmware/requirements-build.txt
+      - name: Build production and demo firmware
+        run: pio run -d firmware -e waveshare_lcd7 -e waveshare_lcd7_demo

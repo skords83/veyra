@@ -1,0 +1,5 @@
+platformio==6.1.19
+# The pioarduino esptool release still uses the Click 8.1 API.
+click==8.1.8
+# The platform invokes the legacy --ng option for its size report.
+esp-idf-size==1.6.1
