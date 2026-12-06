@@ -72,7 +72,19 @@
       <div id="pagination" class="actions" hidden><button id="previous">Zurück</button><button id="next">Weiter</button></div>
     </section>
     <section id="settings-view" class="panel" aria-labelledby="view-heading" hidden>
-      <section class="settings-section" aria-labelledby="brand-settings-heading">
+      <div class="catalog-scope settings-navigation" role="group" aria-label="Einstellungsbereich">
+        <a class="button" href="#einstellungen">Filamentmarken</a>
+        <a class="button" href="#einstellungen/geraete">Geräte</a>
+      </div>
+      <section id="devices-section" class="settings-section" aria-labelledby="devices-heading" hidden>
+        <div class="section-head device-head"><h2 id="devices-heading">Geräte</h2>
+          <button id="register-device" class="primary" type="button">＋ Filamentwaage</button></div>
+        <p class="muted">Verwalte deine Filamentwaagen mit NFC und Gewichtserfassung.</p>
+        <p class="muted">Druckeranbindungen sind für später vorgesehen und noch nicht verfügbar.</p>
+        <p id="devices-notice" class="status" role="status"></p>
+        <div id="devices-list" aria-busy="false"></div>
+      </section>
+      <section id="brands-section" class="settings-section" aria-labelledby="brand-settings-heading">
         <h2 id="brand-settings-heading">Meine Filamentmarken</h2>
         <p class="muted">Wähle die Hersteller für deine Katalog-Startansicht.</p>
         <p id="brand-settings-notice" class="status" role="status"></p>
@@ -87,6 +99,31 @@
     </section>
     <footer>Filamentdaten aus der <a href="https://openfilamentdatabase.org/">Open Filament Database</a> · <a href="/ofd-license">MIT-Lizenz</a></footer>
   </main>
+  <dialog id="device-dialog" aria-labelledby="device-heading">
+    <form id="device-form">
+      <h2 id="device-heading">Filamentwaage registrieren</h2>
+      <p id="device-description" class="muted">Verbindung über die Veyra-Geräte-API. Der Schlüssel wird nur einmal angezeigt.</p>
+      <label>Gerätename<input name="name" required maxlength="120" autocomplete="off" placeholder="Waage am Drucktisch"></label>
+      <p class="status" role="status"></p>
+      <div class="actions"><button type="button" data-close>Abbrechen</button><button class="primary">Registrieren</button></div>
+    </form>
+  </dialog>
+  <dialog id="device-key-dialog" aria-labelledby="device-key-heading">
+    <h2 id="device-key-heading">Filamentwaage registriert</h2>
+    <p class="muted">Speichere den Schlüssel jetzt sicher und hinterlege ihn an deiner Waage. Nach dem Schließen ist er nicht erneut abrufbar.</p>
+    <label>API-Schlüssel<input id="device-key" readonly autocomplete="off" spellcheck="false"></label>
+    <p class="status" role="status"></p>
+    <div class="actions"><button id="copy-device-key" type="button">Kopieren</button><button type="button" data-close>Schlüssel gesichert · Schließen</button></div>
+  </dialog>
+  <dialog id="device-revoke-dialog" aria-labelledby="device-revoke-heading">
+    <form id="device-revoke-form">
+      <h2 id="device-revoke-heading">Gerät widerrufen?</h2>
+      <p id="device-revoke-description"></p>
+      <p class="muted">Der Zugriff wird dauerhaft gesperrt. Vorhandene Messungen bleiben erhalten.</p>
+      <p class="status" role="status"></p>
+      <div class="actions"><button type="button" data-close>Abbrechen</button><button class="danger">Widerrufen</button></div>
+    </form>
+  </dialog>
   <dialog id="product-dialog" aria-labelledby="product-heading">
     <form id="product-form">
       <h2 id="product-heading">Filament anlegen</h2>

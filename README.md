@@ -82,3 +82,11 @@ Die Tests verwenden standardmäßig temporäre SQLite-Dateien. Mit `VEYRA_TEST_P
 ## NFC-Waage vorbereiten
 
 Der [Geräte-API-Leitfaden](docs/device-api.md) beschreibt Schlüsselverwaltung, Messvorschläge, Bestätigung und den Python-Simulator. Der [Bedienablauf für 800 × 480](docs/touch-workflow.md) dient als Vorlage für die spätere Touchoberfläche.
+
+## Geräteverwaltung
+
+Unter **Einstellungen → Geräte** lassen sich Filamentwaagen registrieren, umbenennen
+und widerrufen. Neue API-Schlüssel werden einmalig angezeigt. Bestehende Schlüssel
+und Messungen bleiben bei der additiven Migration erhalten. Druckeranbindungen
+sind vorbereitet, aber noch nicht verfügbar. Bedienung, API und lokale
+Vertrauensgrenze: [Geräteverwaltung](docs/device-api.md).

@@ -45,3 +45,29 @@ Der Stand verwendet die FastAPI- und Compose-Grundidee des vorhandenen Prototyps
 - `/tmp/veyra-color-env/bin/python -m unittest discover -s tests -v` bestand lokal mit 13 SQLite-Integrationstests. Enthalten sind Mehrfachauswahl, Entfernen, Ablehnung ungültiger Kennungen ohne Teiländerung, ein Neustart des App-Lebenszyklus, OFD- und lokale Katalogeinträge, globale Suche in Kombination mit Filtern sowie Trefferzahlen über mehrere Seiten.
 - `VEYRA_BROWSER_URL=http://127.0.0.1:18787 VEYRA_CHROMIUM_PATH=/usr/bin/chromium /tmp/veyra-color-env/bin/python tests/browser_smoke.py` bestand lokal mit dem vollständigen OFD-Snapshot `dataset-v2026.12.04` in SQLite. Die neue Strecke prüft Einstellungen und Katalog bei 390, 800 und 1440 Pixeln, einschließlich Browserwechsel, Historie, Suche, Katalogumschaltung, Paginierung und horizontalem Überlauf.
 - `node --check static/app.js` und `git diff --check` bestanden. Der bestehende GitHub-Actions-Workflow prüft zusätzlich PostgreSQL 17 und die Präferenzen nach einem Neustart beider Compose-Dienste. Der Geräte-Simulator und die Backup-Prüfung bleiben Teil desselben Laufs.
+
+## Geräteverwaltung — 2026-12-06
+
+Lokal gegen eine isolierte SQLite-Testinstanz auf `127.0.0.1:18787`:
+
+- `uv pip install --python .venv/bin/python -r requirements-dev.txt playwright`
+  installiert die fehlenden Testabhängigkeiten. Der erste Testversuch vor der
+  Installation scheiterte am fehlenden `fastapi`.
+- `.venv/bin/python -m unittest discover -s tests -v`: **18 Tests erfolgreich**.
+  Enthält Upgrade von Schema 003 mit aktiven/widerrufenen Schlüsseln und einer
+  bestehenden Messung, unveränderte Hashes/IDs/Historie, erneute Migration,
+  Namensvalidierung, Widerruf, keine Schlüsselausgabe nach Registrierung,
+  Zugriffstrennung und Geräteidentität ohne Veyra-Schlüssel.
+- `node --check static/app.js` und `git diff --check`: erfolgreich.
+- `VEYRA_BROWSER_URL=http://127.0.0.1:18787 VEYRA_CHROMIUM_PATH=/usr/bin/chromium .venv/bin/python tests/device_browser_smoke.py`:
+  erfolgreich bei **390, 800 und 1440 px**. Registrierung inklusive Doppelsendeschutz,
+  einmaliger Schlüsselanzeige und Leeren nach Escape, Umbenennen mit HTML als
+  reinem Text, Neuladen, Widerruf/Abbruch, Navigation und Überlaufprüfung.
+- `VEYRA_BROWSER_URL=http://127.0.0.1:18787 VEYRA_CHROMIUM_PATH=/usr/bin/chromium .venv/bin/python tests/browser_smoke.py`:
+  bestehende Bestands-, Katalog- und Einstellungsabläufe erfolgreich.
+- Geräteübersicht bei 390 und 1440 px anhand der Browser-Screenshots visuell geprüft.
+
+PostgreSQL/Docker sind lokal nicht installiert. Dieselben Integrationstests laufen
+im bestehenden PR-Workflow gegen PostgreSQL 17; der neue Geräte-Browsertest ist dort
+ebenfalls eingebunden. Keine Hardwareprüfung, Firmwareänderung oder Bereitstellung
+auf Loki durchgeführt.

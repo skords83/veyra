@@ -13,6 +13,9 @@ const grams = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
 const pageSize = 12;
 const conditionLabels = { neu: 'Neu', angebrochen: 'Angebrochen', unbekannt: 'Unbekannt' };
 const navigation = [...document.querySelectorAll('nav a')];
+let devicesLoading = false;
+let editingDevice;
+let revokingDevice;
 const scopeButtons = [...document.querySelectorAll('[data-scope]')];
 const brandForm = byId('brand-settings');
 const brandSearch = byId('brand-search');
@@ -29,7 +32,7 @@ let settingsRequest;
 let searchTimer;
 
 function showView(focus = false) {
-  const view = { '#katalog': 'catalog', '#einstellungen': 'settings' }[location.hash] || 'stock';
+  const view = { '#katalog': 'catalog', '#einstellungen': 'settings', '#einstellungen/geraete': 'settings' }[location.hash] || 'stock';
   const heading = byId('view-heading');
   heading.textContent = { stock: 'Meine Spulen', catalog: 'Filamentkatalog', settings: 'Einstellungen' }[view];
   for (const section of ['stock', 'catalog', 'settings']) byId(section + '-view').hidden = section !== view;
@@ -45,7 +48,15 @@ function showView(focus = false) {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
   if (view === 'catalog' && catalogStale) loadCatalog();
-  if (view === 'settings' && !manufacturers) loadBrandSettings();
+  const deviceSettings = location.hash === '#einstellungen/geraete';
+  byId('devices-section').hidden = !deviceSettings;
+  byId('brands-section').hidden = deviceSettings;
+  for (const link of document.querySelectorAll('.settings-navigation a')) {
+    if (link.hash === location.hash) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  if (view === 'settings' && deviceSettings) loadDevices();
+  if (view === 'settings' && !deviceSettings && !manufacturers) loadBrandSettings();
 }
 let offset = 0;
 let catalogRequest;
@@ -591,6 +602,94 @@ for (const dialog of document.querySelectorAll('dialog')) {
     if (!dialog.dataset.busy) dialog.close();
   });
 }
+
+const devicePath = '/settings/devices';
+const deviceForm = byId('device-form');
+const deviceDialog = byId('device-dialog');
+const keyDialog = byId('device-key-dialog');
+const deviceList = byId('devices-list');
+const deviceNotice = byId('devices-notice');
+
+async function loadDevices() {
+  if (devicesLoading) return;
+  devicesLoading = true;
+  deviceList.setAttribute('aria-busy', 'true');
+  deviceNotice.textContent = 'Geräte werden geladen …';
+  try {
+    const devices = await request(devicePath);
+    deviceList.replaceChildren();
+    for (const device of devices) {
+      const item = element('article', null, 'device-item');
+      const title = element('div', null, 'section-head device-head');
+      title.append(element('h3', device.name), element('span', device.status === 'revoked' ? 'Widerrufen' : 'Registriert', 'device-status'));
+      item.append(title, element('p', device.type_label, 'muted'));
+      for (const connection of device.connections) {
+        item.append(element('p', `${connection.method_label} · ${connection.revoked_at ? 'Gesperrt' : 'Freigegeben'}`, 'muted'));
+      }
+      if (!device.connections.length) item.append(element('p', 'Keine Verbindung eingerichtet', 'muted'));
+      item.append(element('small', `Geräte-ID: ${device.id}`));
+      const actions = element('div', null, 'actions');
+      actions.append(action('Umbenennen', () => openDevice(device)));
+      if (!device.revoked_at) actions.append(action('Widerrufen', () => {
+        revokingDevice = device.id;
+        byId('device-revoke-description').textContent = `„${device.name}“ widerrufen?`;
+        status(byId('device-revoke-form'));
+        byId('device-revoke-dialog').showModal();
+      }));
+      item.append(actions);
+      deviceList.append(item);
+    }
+    if (!devices.length) message(deviceList, 'Noch keine Geräte. Registriere deine erste Filamentwaage.');
+    deviceNotice.textContent = 'Registriert bedeutet freigegeben. Der Online-Status wird noch nicht erfasst.';
+  } catch (error) {
+    deviceNotice.textContent = error.message;
+    deviceNotice.append(action('Erneut laden', loadDevices));
+  } finally {
+    devicesLoading = false;
+    deviceList.setAttribute('aria-busy', 'false');
+  }
+}
+
+function openDevice(device) {
+  editingDevice = device?.id;
+  deviceForm.reset();
+  deviceForm.elements.name.value = device?.name || '';
+  byId('device-heading').textContent = device ? 'Gerät umbenennen' : 'Filamentwaage registrieren';
+  byId('device-description').hidden = Boolean(device);
+  deviceForm.querySelector('.primary').textContent = device ? 'Speichern' : 'Registrieren';
+  status(deviceForm);
+  deviceDialog.showModal();
+}
+byId('register-device').addEventListener('click', () => openDevice());
+submit(deviceForm, async data => {
+  const result = await request(editingDevice ? `${devicePath}/${editingDevice}` : devicePath, {
+    method: editingDevice ? 'PATCH' : 'POST', body: { name: data.name },
+  });
+  deviceDialog.close();
+  if (!editingDevice) {
+    byId('device-key').value = result.api_key;
+    keyDialog.querySelector('.status').textContent = '';
+    keyDialog.showModal();
+  }
+  await loadDevices();
+});
+keyDialog.addEventListener('close', () => { byId('device-key').value = ''; });
+window.addEventListener('pagehide', () => { byId('device-key').value = ''; keyDialog.close(); });
+byId('copy-device-key').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(byId('device-key').value);
+    keyDialog.querySelector('.status').textContent = 'Schlüssel kopiert.';
+  } catch {
+    byId('device-key').select();
+    keyDialog.querySelector('.status').textContent = 'Bitte den markierten Schlüssel manuell kopieren.';
+  }
+});
+submit(byId('device-revoke-form'), async () => {
+  await request(`${devicePath}/${revokingDevice}/revoke`, { method: 'POST' });
+  byId('device-revoke-dialog').close();
+  await loadDevices();
+});
+
 window.addEventListener('hashchange', () => showView(true));
 showView();
 loadStock();

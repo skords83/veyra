@@ -2,7 +2,49 @@
 
 Die API unter `/api/devices/v1` ist für eigenständige Erfassungsgeräte im lokalen Netz gedacht. Ein Gerät sendet bei jeder Anfrage `Authorization: Bearer <Geräteschlüssel>`. Die interaktiven Schemata sind in der laufenden Testinstanz unter `/docs` verfügbar.
 
-## Gerät registrieren
+## Geräte im Browser verwalten
+
+Öffne **Einstellungen → Geräte** (`/#einstellungen/geraete`). Die Übersicht zeigt
+Name, Typ, Freigabestatus, Geräte-ID und Verbindungsmethode. Nur Filamentwaagen
+können registriert werden. Drucker sind noch nicht angebunden.
+
+Bei der Registrierung wird ein zufälliger Schlüssel mit 256 Bit Entropie erzeugt
+und einmal angezeigt. Kopiere ihn oder übernimm ihn manuell in die Waage. Beim
+Schließen des Dialogs (auch Escape) wird das Feld geleert. Der Browser speichert
+ihn nicht in Local Storage, Session Storage oder URLs. Antworten der Verwaltung
+tragen `Cache-Control: no-store`; ausschließlich die Erstellungsantwort enthält
+den Klartext. Nach einem verlorenen Erstellungs-Response: Übersicht neu laden,
+das neu angelegte Gerät widerrufen und erneut registrieren. Es gibt keinen
+Schlüsselabruf und keine automatische Wiederholung der Registrierung.
+
+Umbenennen ändert keine Identität oder Zugriffsrechte. Widerrufen erfordert eine
+Bestätigung, sperrt alle Verbindungen und Schlüssel und erhält die Messhistorie.
+Ein Widerruf lässt sich gefahrlos wiederholen; Reaktivierung ist nicht vorgesehen.
+„Registriert“ bedeutet freigegeben, nicht online.
+
+| Browserendpunkt | Eingabe | Ergebnis |
+| --- | --- | --- |
+| `GET /settings/devices` | | Geräte mit Verbindungen, ohne Schlüssel oder Hashes |
+| `POST /settings/devices` | `{"name":"Waage am Drucktisch"}` | `device` und einmalig `api_key` (201); ausschließlich Filamentwaagen |
+| `PATCH /settings/devices/{id}` | `{"name":"Neuer Name"}` | Umbenanntes Gerät |
+| `POST /settings/devices/{id}/revoke` | | Widerrufenes Gerät |
+
+Namen müssen nach Entfernen äußerer Leerzeichen 1–120 Zeichen haben. Unbekannte
+Felder werden abgelehnt (422), unbekannte Geräte liefern 404.
+
+### Vertrauensgrenze
+
+Diese Endpunkte gehören zur bereits lokal vertrauenswürdigen Browseroberfläche,
+nicht zur Geräte-API. Sie führen keine neue Benutzeranmeldung ein. Ein
+Authorization-Header wird hier mit 403 abgewiesen; fremde Browser-Origin- und
+Cross-Site-Anfragen ebenfalls. Das ersetzt keine Netztrennung: Ein Client im
+vertrauenswürdigen Browsernetz kann den Header weglassen. Deshalb darf ein
+Gerätezugang ausschließlich `/api/devices/v1/` freigeben, niemals `/settings/`,
+die übrige Browser-API oder die gesamte Anwendung. Bei Reverse-Proxies muss die
+rekonstruierte externe Origin stimmen (Host/Scheme, nur vertrauenswürdige
+Forwarded-Header). Auf Loki wird hierfür durch diese Änderung nichts umgestellt.
+
+## Gerät per CLI registrieren
 
 Führe die Befehle mit Datenbankzugriff in der gewünschten Testinstanz aus.
 
@@ -12,7 +54,7 @@ docker compose exec -T api python -m app.device_keys list
 docker compose exec -T api python -m app.device_keys revoke <Geräte-ID>
 ```
 
-Der zufällige Schlüssel erscheint einmal beim Erstellen. Die Datenbank speichert seinen SHA-256-Hash, den Gerätenamen und den Widerrufszeitpunkt. Für einen Schlüsselwechsel legst du einen neuen Schlüssel an und widerrufst den alten. Frühere Messungen bleiben der ursprünglichen Geräte-ID zugeordnet. Ein anderes Gerät kann deren Vorschläge nicht abrufen oder entscheiden.
+Der zufällige Schlüssel erscheint einmal beim Erstellen. Die Datenbank speichert seinen SHA-256-Hash und die Zuordnung zur Geräteverbindung. Die Geräteidentität besitzt Name und Widerrufszeitpunkt. Für einen Schlüsselwechsel legst du einen neuen Schlüssel an und widerrufst den alten. Frühere Messungen bleiben der ursprünglichen Geräte-ID zugeordnet. Ein anderes Gerät kann deren Vorschläge nicht abrufen oder entscheiden.
 
 Halte Schlüssel aus Git und Logs fern. Die Standardbindung des Entwicklungs-Compose bleibt auf Loopback. Verwende für ein physisches Gerät im LAN einen geschützten Zugriff mit TLS, damit der Bearer-Schlüssel auf dem Netzwerkweg geschützt ist. Der Schlüssel berechtigt zur Geräte-API einschließlich NFC-Zuordnung. Gib bei einer späteren LAN-Anbindung am Gerätezugang nur `/api/devices/v1/` frei. Die Browserendpunkte behalten ihre bestehende Zugriffsgrenze und benötigen keinen Geräteschlüssel.
 
