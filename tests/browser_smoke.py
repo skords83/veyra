@@ -14,9 +14,10 @@ def main():
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         page.get_by_label("Filament suchen").fill("Jade White")
         page.get_by_role("button", name="Suchen", exact=True).click()
-        item = page.locator("#catalog article").filter(has_text="Bambu Lab")
-        expect(item).to_contain_text("Jade White")
-        item.get_by_role("button", name="Bambu Lab · PLA Basic erfassen").click()
+        item = page.locator("#catalog article").filter(
+            has=page.get_by_role("button", name="Bambu Lab · PLA Basic erfassen", exact=True)
+        ).filter(has_text="Jade White")
+        item.get_by_role("button", name="Erfassen").click()
         dialog = page.get_by_role("dialog")
         dialog.get_by_label("Anzahl").fill("2")
         dialog.get_by_label("Lagerort").fill("Browserregal")
