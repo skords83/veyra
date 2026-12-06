@@ -1,6 +1,6 @@
 # Veyra
 
-Lokaler Filamentkatalog und Bestand für physische 3D-Druck-Spulen. Der erste Entwicklungsstand bietet Katalogsuche, manuelle Filamente, Serienerfassung, gemessene Restmengen, Lagerorte und NFC-Zuordnungen.
+Lokaler Filamentkatalog und Bestand für physische 3D-Druck-Spulen. Veyra bietet Katalogsuche, lokale Farbvarianten, Serienerfassung und die Verwaltung einzelner Spulen mit Restmenge, Lagerort, Zustand und NFC-Zuordnung.
 
 ## Lokal mit Docker Compose starten
 
@@ -47,6 +47,14 @@ Suche im Katalog nach Hersteller, Produktlinie und Material, etwa **Creality Hyp
 Mit dem Quellenfilter **Lokale Ergänzung** findest du selbst hinzugefügte Farben. Über **Farbcode ändern** kannst du den Code setzen, korrigieren oder leeren. Veyra prüft Farbnamen innerhalb derselben Produktlinie und behandelt Unterschiede bei Groß-/Kleinschreibung und Leerraum als Dublette. Mehrere Farben dürfen denselben HEX-Wert haben.
 
 Die Ergänzung referenziert die vorhandene Produktlinie und verwendet das bestehende Datenbankschema. Für eine Installation des ersten Meilensteins genügt ein Update des API-Images mit dem vorhandenen `pgdata`-Volume. [Importregeln](docs/catalog-sources.md)
+
+## Bestand verwalten
+
+**Meine Spulen** zeigt jede physische Spule als eigene Karte. Suche und Filter lassen sich kombinieren. Die Sortierung nach Restmenge zeigt bekannte Werte absteigend und unbekannte Werte am Ende. Der Füllbalken setzt die gemessene Restmenge ins Verhältnis zur Nennfüllmenge.
+
+Über **Restmenge ändern** öffnest du den Kurzdialog. Ein leeres Feld speichert „unbekannt“, während 0 g eine leere Spule bezeichnet. Über **Bearbeiten** änderst du unter anderem Lagerort und Zustand. Nach erfolgreichem Speichern schließt sich der Dialog und der Bestand wird aktualisiert.
+
+Über **Bearbeiten → Spule archivieren** entfernst du eine Spule aus dem aktiven Bestand. Unter **Ansicht → Archiv** bleiben ihre Daten sichtbar. Eine zugeordnete NFC-UID bleibt der archivierten Spule zugeordnet und kann daher keiner weiteren Spule zugewiesen werden. Für eine geplante Wiederverwendung des Tags löse die Zuordnung vor dem Archivieren.
 
 ## Entwicklung
 

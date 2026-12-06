@@ -13,12 +13,18 @@
 
 **Acceptance:** a fresh local deployment can import verified data, find a real filament, create multiple distinct spools, retain manual edits after reimport, reject duplicate active NFC links, and recover from restart with data intact.
 
-## Milestone 2 — hardware and printer awareness
+## Milestone 2 — inventory management
+- [x] Responsive spool cards, search, filters and sorting.
+- [x] Individual edits, quick remaining-weight entry and read-only archive.
+- [x] Save dialogs close on success and remain open on errors.
+- [x] Regression coverage and manual GitHub Actions trigger for GHCR publishing.
+
+## Milestone 3 — hardware and printer awareness
 - PN532 / ESP32 console, separate scales, scan-and-weigh workflow.
 - Bambu A1 and H2C, AMS 2 Pro monitoring (subject to verified integrations).
 - Print profiles as a distinct layer; humidity/drying where available.
 
-## Milestone 3 — consumption and automation
+## Milestone 4 — consumption and automation
 - Reliable per-print consumption including purge, spool switches and correction history.
 - Cost, analytics and automations.
 

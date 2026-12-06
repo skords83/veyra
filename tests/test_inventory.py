@@ -64,6 +64,40 @@ class InventoryTest(unittest.TestCase):
     def spool_fields(self, product_id):
         return {"product_id": product_id, "initial_weight_g": 1000, "location": "Fach 1"}
 
+    def test_weight_changes_and_archive_keep_spool_and_nfc(self):
+        product_id = self.manual(material="PLA")
+        data = self.spool_fields(product_id)
+        first, second = self.call("POST", "/spools/batch", 201, json={**data, "quantity": 2})["ids"]
+        path = f"/spools/{first}"
+        self.call("POST", path + "/nfc", 201, json={"uid": "04:BE:EF:23"})
+        original = self.call("GET", path, 200)
+        for invalid in ({"remaining_weight_g": 1001}, {"remaining_weight_g": -1}, {},
+                        {"remaining_weight_g": 200, "location": "Unverändert"}):
+            self.call("PATCH", path, 422, json=invalid)
+        self.assertEqual(self.call("GET", path, 200), original)
+        for weight in (650, None, 0):
+            changed = self.call("PATCH", path, 200, json={"remaining_weight_g": weight})
+            self.assertEqual(changed, {
+                **original, "remaining_weight_g": weight, "updated_at": changed["updated_at"],
+            })
+            self.assertGreater(changed["updated_at"], original["updated_at"])
+        self.assertIsNone(self.call("GET", f"/spools/{second}", 200)["remaining_weight_g"])
+        self.call("POST", path + "/archive", 204)
+        self.assertEqual([row["id"] for row in self.call("GET", "/spools", 200)], [second])
+        archived, = self.call("GET", "/spools?archived=true", 200)
+        self.assertEqual(archived, {
+            **changed, "archived_at": archived["updated_at"], "updated_at": archived["updated_at"],
+        })
+        self.assertGreater(archived["archived_at"], changed["updated_at"])
+        self.call("POST", path + "/archive", 204)
+        self.assertEqual(self.call("GET", "/spools?archived=true", 200), [archived])
+        self.call("PATCH", path, 404, json={"remaining_weight_g": 1})
+        self.call("POST", f"/spools/{second}/nfc", 409, json={"uid": "04BEEF23"})
+        self.call("POST", "/spools/missing/archive", 404)
+        with self.database.connect() as db:
+            tag = db.one("SELECT spool_id, ended_at FROM nfc_assignments WHERE uid = ?", ("04BEEF23",))
+            self.assertEqual(tag, {"spool_id": first, "ended_at": None})
+
     def test_import_idempotence_and_overrides(self):
         self.assertEqual(self.call("GET", "/health", 200), {"status": "ok"})
         manual = self.manual(brand="SUNLU", name="PLA", material="PLA", color_name="Black")

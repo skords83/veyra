@@ -33,3 +33,9 @@ Der Stand verwendet die FastAPI- und Compose-Grundidee des vorhandenen Prototyps
 - `python -m unittest discover -s tests -v` bestand lokal mit sechs SQLite-Tests. Der neue Test prüft parallele Dublettenversuche, die gemeinsame Produktlinien-ID, unveränderte OFD-Daten und Spulen sowie den erneuten Import mit einer inzwischen von OFD gelieferten gleichnamigen Farbe.
 - `node --check static/app.js` bestand. `python tests/browser_smoke.py` bestand lokal mit Chromium gegen eine temporäre SQLite-Instanz mit OFD-Fixture. Die neue Strecke prüft bei 390 und 1440 Pixeln Dublettenmeldung, unmittelbar folgende Spulenerfassung, Quellenfilter, Live-Vorschau und Speicherung des HEX-Werts.
 - Der CI-Workflow führt dieselben Integrationstests zusätzlich auf PostgreSQL im Compose-Stack aus und prüft die Sicherung und Wiederherstellung des Bestands inklusive der beiden neuen Browser-Testspulen.
+
+## Meilenstein 2
+
+- `python -m unittest discover -s tests -v` bestand lokal mit sieben SQLite-Tests. Der neue Test prüft ungültige Gewichte, unbekannte Restmenge, 0 g, getrennte Spulen derselben Variante, Archivierung und erhaltene NFC-Zuordnungen.
+- `python tests/browser_smoke.py` bestand mit Chromium gegen eine temporäre SQLite-Instanz mit OFD-Fixture bei 390 und 1440 Pixeln. Geprüft wurden erfolgreiche Dialogabschlüsse, ein offener Dialog bei API-Validierungsfehlern, Schutz vor erneutem Submit während einer laufenden Anfrage, Bestandsfilter, absteigende Restmengen, Archivansicht sowie die bestehende Strecke für lokale Farbvarianten.
+- `node --check static/app.js`, `actionlint` und `git diff --check` bestanden. PostgreSQL 17, Docker Compose und Backup-Wiederherstellung werden im GitHub-Actions-Lauf geprüft.
