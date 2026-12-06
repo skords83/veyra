@@ -118,3 +118,15 @@ footer { margin: 1.5rem 0 2rem; font-size: .85rem; }
 @media (min-width: 650px) {
   #search .fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+.settings-navigation { margin-bottom: 1.5rem; }
+.settings-navigation a[aria-current="page"] { color: var(--accent); border-color: #966137; background: #30251d; }
+.device-head { flex-wrap: wrap; }
+.device-head h3 { margin: 0; font-size: 1.05rem; overflow-wrap: anywhere; min-width: 0; }
+.device-item { padding: 1rem 0; border-top: 1px solid var(--edge); overflow-wrap: anywhere; }
+.device-item .actions { margin-top: .75rem; }
+.device-status { font-size: .8rem; color: var(--accent); border: 1px solid var(--edge); border-radius: 2rem; padding: .2rem .6rem; }
+#device-key-dialog > * + * { margin-top: 1rem; }
+#device-key { font-family: monospace; }
+#device-revoke-form .danger { margin-top: 0; }
+#devices-notice button { margin-left: .5rem; }

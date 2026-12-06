@@ -23,7 +23,12 @@ def authenticate(db, credentials):
     device = None
     if credentials and len(credentials.credentials) <= 128:
         device = db.one(
-            "SELECT id FROM device_keys WHERE secret_hash = ? AND revoked_at IS NULL",
+            """SELECT k.id FROM device_keys k
+               JOIN device_connections c ON c.id = k.connection_id
+               JOIN devices d ON d.id = c.device_id
+               WHERE k.secret_hash = ? AND k.revoked_at IS NULL
+                 AND c.revoked_at IS NULL AND d.revoked_at IS NULL
+                 AND c.method_id = 'veyra_api_key' AND d.type_id = 'filament_scale'""",
             (key_hash(credentials.credentials),),
         )
     if not device:

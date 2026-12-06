@@ -11,6 +11,7 @@ from pydantic import Field, StringConstraints, field_validator, model_validator
 from .catalog import CATALOG, create_local_color, create_manual, matching_color, set_overrides
 from .db import Database, new_id, timestamp
 from .devices import device_router
+from .device_management import management_router
 from .settings import INSTALLATION_OWNER, settings_router
 from .spools import Input, SPOOLS, TagCreate, link_nfc, require_spool
 
@@ -116,6 +117,7 @@ def create_app(database=None):
         return JSONResponse(status_code=422, content={"detail": details})
 
     app.include_router(device_router(database))
+    app.include_router(management_router(database))
     app.include_router(settings_router(database))
     app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 
