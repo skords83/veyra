@@ -116,7 +116,7 @@ jobs:
           query='SELECT count(*) FROM spools WHERE deleted_at IS NULL'
           original=$(docker compose exec -T db psql -U veyra -d veyra -Atc "$query")
           restored=$(docker compose exec -T db psql -U veyra -d veyra_restore -Atc "$query")
-          test "$original" = 4
+          test "$original" = 6
           test "$original" = "$restored"
       - name: Compose logs
         if: failure()

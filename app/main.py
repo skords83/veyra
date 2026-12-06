@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
-from .catalog import CATALOG, create_manual, set_overrides
+from .catalog import CATALOG, create_local_color, create_manual, matching_color, set_overrides
 from .db import Database, new_id, timestamp
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,6 +40,11 @@ class ProductPatch(Input):
 class ProductCreate(ProductPatch):
     brand: Brand
     name: Name
+
+
+class ColorCreate(Input):
+    color_name: Brand
+    color_hex: Hex | None = None
 
 
 class SpoolCreate(Input):
@@ -93,8 +98,10 @@ def require_spool(db, spool_id):
 
 
 def require_product(db, variant_id):
-    if not db.one("SELECT id FROM variants WHERE id = ?", (variant_id,)):
+    variant = db.one("SELECT source FROM variants WHERE id = ?", (variant_id,))
+    if variant is None:
         raise HTTPException(404, "Filament nicht gefunden")
+    return variant
 
 
 def insert_spools(db, data, count):
@@ -146,7 +153,7 @@ def create_app(database=None):
         q: str = Query("", max_length=200),
         brand: str = Query("", max_length=150),
         material: str = Query("", max_length=100),
-        source: Literal["", "manual", "ofd"] = "",
+        source: Literal["", "manual", "ofd", "local"] = "",
         limit: int = Query(30, ge=1, le=100),
         offset: int = Query(0, ge=0),
     ):
@@ -168,6 +175,15 @@ def create_app(database=None):
         with database.connect(write=True) as db:
             return {"id": create_manual(db, data.model_dump())}
 
+    @app.post("/filament-products/{filament_id}/variants", status_code=201)
+    def add_color(filament_id: str, data: ColorCreate):
+        with database.connect(write=True) as db:
+            if not db.one("SELECT id FROM filament_products WHERE id = ?", (filament_id,)):
+                raise HTTPException(404, "Produktlinie nicht gefunden")
+            if matching_color(db, filament_id, data.color_name):
+                raise HTTPException(409, "Diese Farbe ist in der Produktlinie bereits vorhanden.")
+            return create_local_color(db, filament_id, data.color_name, data.color_hex)
+
     @app.get("/products/{variant_id}")
     def product(variant_id: str):
         with database.connect() as db:
@@ -188,8 +204,15 @@ def create_app(database=None):
     @app.patch("/products/{variant_id}")
     def update_product(variant_id: str, data: ProductPatch):
         with database.connect(write=True) as db:
-            require_product(db, variant_id)
-            set_overrides(db, variant_id, data.model_dump(exclude_unset=True))
+            variant = require_product(db, variant_id)
+            changes = data.model_dump(exclude_unset=True)
+            if variant["source"] == "local":
+                if changes.keys() - {"color_hex"}:
+                    raise HTTPException(422, "Bei lokalen Ergänzungen ist der Farbcode bearbeitbar.")
+                if "color_hex" in changes:
+                    db.execute("UPDATE variants SET color_hex = ? WHERE id = ?", (data.color_hex, variant_id))
+            else:
+                set_overrides(db, variant_id, changes)
         return product(variant_id)
 
     @app.delete("/products/{variant_id}/overrides/{field}", status_code=204)
