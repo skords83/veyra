@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
+from app.auth import set_password
 from app.catalog import create_manual
 from app.db import Database
 from app.device_keys import provision, revoke
@@ -51,9 +52,17 @@ class InventoryFixture(unittest.TestCase):
             self.addCleanup(environment.stop)
             self.database = Database()
         self.prepare_database()
-        client = TestClient(create_app(self.database), backend_options=BACKEND)
+        environment = patch.dict(os.environ, VEYRA_PUBLIC_ORIGIN='https://testserver')
+        environment.start()
+        self.addCleanup(environment.stop)
+        client = TestClient(create_app(self.database), base_url='https://testserver', backend_options=BACKEND)
         self.client = client.__enter__()
         self.addCleanup(client.__exit__, None, None, None)
+        set_password(self.database, 'test-admin', 'test password for admin', initialize=True)
+        response = self.client.post('/auth/login', json={'username': 'test-admin', 'password': 'test password for admin'},
+                                    headers={'Origin': 'https://testserver', 'X-Veyra-Login': '1'})
+        self.assertEqual(response.status_code, 200)
+        self.client.headers.update({'Origin': 'https://testserver', 'X-CSRF-Token': response.json()['csrf_token']})
 
     def prepare_database(self):
         pass
@@ -220,7 +229,7 @@ class InventoryTest(InventoryFixture):
         })
         self.assertEqual(updated["remaining_weight_g"], 720.5)
         self.client.close()
-        with TestClient(create_app(Database(self.database.path)), backend_options=BACKEND) as restarted:
+        with TestClient(create_app(Database(self.database.path)), base_url="https://testserver", cookies=self.client.cookies, headers=self.client.headers, backend_options=BACKEND) as restarted:
             self.assertEqual({spool["id"] for spool in restarted.get("/spools").json()}, set(ids))
             self.assertEqual(restarted.get(f"/spools/{ids[0]}").json()["location"], "Fach 2")
 
@@ -413,7 +422,7 @@ class DeviceTest(InventoryFixture):
             source.backup(target)
             self.assertEqual(target.execute("PRAGMA integrity_check").fetchone(), ("ok",))
             self.assertEqual(target.execute("PRAGMA foreign_key_check").fetchall(), [])
-        with TestClient(create_app(Database(restored)), backend_options=BACKEND) as client:
+        with TestClient(create_app(Database(restored)), base_url="https://testserver", cookies=self.client.cookies, headers=self.client.headers, backend_options=BACKEND) as client:
             self.assertEqual(client.get(self.prefix + path, headers={"Authorization": f"Bearer {self.key}"}).json(),
                              confirmed)
             self.assertEqual(client.get(self.path).json()["remaining_weight_g"], 650)

@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field, StringConstraints, field_validator, model_validator
 
+from .auth import install_auth
 from .catalog import CATALOG, create_local_color, create_manual, matching_color, set_overrides
 from .db import Database, new_id, timestamp
 from .firmware import firmware_routers
@@ -112,7 +113,8 @@ def create_app(database=None):
         database.migrate()
         yield
 
-    app = FastAPI(title="Veyra", version="0.3.0", lifespan=lifespan)
+    app = FastAPI(title="Veyra", version="0.3.0", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    install_auth(app, database)
     @app.exception_handler(RequestValidationError)
     async def validation_error(_request, error):
         details = [{key: entry[key] for key in ("loc", "msg", "type")} for entry in error.errors()]
@@ -126,6 +128,10 @@ def create_app(database=None):
         app.include_router(router)
     app.include_router(settings_router(database))
     app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
+
+    @app.get("/login", include_in_schema=False)
+    def login_page():
+        return FileResponse(ROOT / "static/login.html")
 
     @app.get("/", include_in_schema=False)
     def home():

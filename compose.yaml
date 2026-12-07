@@ -15,6 +15,8 @@ services:
   api:
     build: .
     environment:
+      VEYRA_PUBLIC_ORIGIN: ${VEYRA_PUBLIC_ORIGIN:?Set HTTPS browser origin}
+      FORWARDED_ALLOW_IPS: ${VEYRA_TRUSTED_PROXY_IPS:-127.0.0.1}
       VEYRA_PAIRING_ENABLED: ${VEYRA_PAIRING_ENABLED:-0}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     ports:

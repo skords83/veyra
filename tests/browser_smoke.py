@@ -1,12 +1,15 @@
 """Exercise the browser against a fresh, running Compose development stack."""
 import os
 
+from http_admin import login_page
+
 from playwright.sync_api import expect, sync_playwright
 
 
 def check_local_color(browser, base_url, width):
-    page = browser.new_page(viewport={"width": width, "height": 844}, base_url=base_url,
+    page = browser.new_page(ignore_https_errors=True, viewport={"width": width, "height": 844}, base_url=base_url,
                             is_mobile=width < 500, has_touch=width < 500)
+    login_page(page, base_url)
     page.goto("/#katalog")
     search = page.get_by_label("Filament suchen")
     search.fill("Bambu Lab PLA Basic Jade White")
@@ -60,7 +63,8 @@ def check_local_color(browser, base_url, width):
 
 
 def check_navigation(browser, base_url, width):
-    page = browser.new_page(viewport={"width": width, "height": 844}, base_url=base_url)
+    page = browser.new_page(ignore_https_errors=True, viewport={"width": width, "height": 844}, base_url=base_url)
+    login_page(page, base_url)
     page.goto("/#katalog")
     catalog = page.get_by_role("link", name="Filamentkatalog")
     stock = page.get_by_role("link", name="Meine Spulen")
@@ -90,8 +94,9 @@ def check_navigation(browser, base_url, width):
     page.close()
 
 def check_brand_settings(browser, base_url, width):
-    page = browser.new_page(viewport={"width": width, "height": 844}, base_url=base_url,
+    page = browser.new_page(ignore_https_errors=True, viewport={"width": width, "height": 844}, base_url=base_url,
                             is_mobile=width < 500, has_touch=width < 500)
+    login_page(page, base_url)
     settings_path = "/settings/filament-brands"
     assert page.request.put(settings_path, data={"manufacturer_ids": []}).ok
     page.goto("/#katalog")
@@ -133,7 +138,8 @@ def check_brand_settings(browser, base_url, width):
     save.click()
     expect(page.get_by_text("Filamentmarken gespeichert.")).to_be_visible()
 
-    fresh = browser.new_page(viewport={"width": width, "height": 844}, base_url=base_url)
+    fresh = browser.new_page(ignore_https_errors=True, viewport={"width": width, "height": 844}, base_url=base_url)
+    login_page(fresh, base_url)
     fresh.goto("/#einstellungen")
     expect(fresh.get_by_role("group", name="Ausgewählte Hersteller").get_by_role("button")).to_have_count(1)
     fresh.close()
@@ -172,7 +178,8 @@ def main():
     base_url = os.getenv("VEYRA_BROWSER_URL", "http://127.0.0.1:8787")
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=os.getenv("VEYRA_CHROMIUM_PATH"))
-        page = browser.new_page(viewport={"width": 390, "height": 844}, base_url=base_url)
+        page = browser.new_page(ignore_https_errors=True, viewport={"width": 390, "height": 844}, base_url=base_url)
+        login_page(page, base_url)
         page.goto("/")
         expect(page.get_by_role("heading", name="Meine Spulen")).to_be_visible()
         expect(page.locator("#catalog-view")).to_be_hidden()

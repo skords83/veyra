@@ -13,15 +13,15 @@ class DeviceName(Input):
 
 
 def browser_only(request: Request, response: Response):
-    # Device credentials never authorize administration. The deployment must still
-    # restrict the browser surface to trusted users, as with inventory/settings.
+    # The global session guard authenticates administration; reject device credentials.
     response.headers["Cache-Control"] = "no-store"
     if request.headers.get("authorization"):
         raise HTTPException(403, "Geräteschlüssel erlauben keine Geräteverwaltung")
     if request.headers.get("sec-fetch-site") == "cross-site":
         raise HTTPException(403, "Seitenübergreifender Zugriff nicht erlaubt")
+    from .auth import origin as public_origin
     origin = request.headers.get("origin")
-    if origin and origin != str(request.base_url).rstrip("/"):
+    if origin and origin != public_origin():
         raise HTTPException(403, "Fremder Ursprung nicht erlaubt")
 
 

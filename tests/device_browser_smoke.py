@@ -1,11 +1,14 @@
 """Device settings against an isolated running test instance; no hardware needed."""
 import os
 
+from http_admin import login_page
+
 from playwright.sync_api import expect, sync_playwright
 
 
 def check(browser, base_url, width):
-    page = browser.new_page(viewport={'width': width, 'height': 844}, base_url=base_url)
+    page = browser.new_page(ignore_https_errors=True, viewport={'width': width, 'height': 844}, base_url=base_url)
+    login_page(page, base_url)
     page.goto('/#einstellungen')
     page.get_by_role('link', name='Geräte', exact=True).click()
     expect(page.get_by_role('heading', name='Geräte', exact=True)).to_be_visible()

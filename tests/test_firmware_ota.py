@@ -45,11 +45,10 @@ class FirmwareTest(InventoryFixture):
         self.client.base_url = 'https://testserver'
         keyfile = self.root / 'public.pem'
         keyfile.write_bytes(self.public)
-        env = patch.dict(os.environ, VEYRA_OTA_ENABLED='1', VEYRA_OTA_PROXY_TOKEN='a' * 48,
-                         VEYRA_OTA_ADMIN_ORIGIN='https://testserver', VEYRA_OTA_PUBLIC_KEY_FILE=str(keyfile))
+        env = patch.dict(os.environ, VEYRA_OTA_ENABLED='1', VEYRA_OTA_PUBLIC_KEY_FILE=str(keyfile))
         env.start()
         self.addCleanup(env.stop)
-        self.admin = {'X-Veyra-Ota-Admin': 'a' * 48, 'X-Veyra-Ota-User': 'test-admin', 'Origin': 'https://testserver'}
+        self.admin = {'Origin': 'https://testserver'}
         result = self.call('POST', '/settings/devices', 201, json={'name': 'Scale'})
         self.device = result['device']['id']
         self.auth = {'Authorization': 'Bearer ' + result['api_key']}
@@ -88,6 +87,7 @@ class FirmwareTest(InventoryFixture):
         self.assertEqual(polled['id'], job)
         self.report(job, 'downloading')
         self.report(job, 'downloading', 30)
+        self.call('GET', API + f'/jobs/{job}/image', 401)  # Admin session cannot authorize a device download.
         download = self.client.get(API + f'/jobs/{job}/image', headers=self.auth)
         self.assertEqual(download.status_code, 200)
         self.assertEqual(download.content, test_image())
@@ -102,20 +102,18 @@ class FirmwareTest(InventoryFixture):
         with self.database.connect() as db:
             self.assertEqual(db.all('SELECT * FROM device_keys'), before)
 
-    def test_admin_closed_without_proxy_and_no_device_escalation(self):
-        for headers in ({}, self.auth, {'X-Veyra-Ota-Admin': 'wrong'},
-                        {**self.admin, 'Authorization': self.auth['Authorization']},
-                        {**self.admin, 'Origin': 'https://evil.example'},
-                        {**self.admin, 'Sec-Fetch-Site': 'cross-site'},
-                        {**self.admin, 'X-Veyra-Ota-User': ''}):
+    def test_admin_session_and_no_device_escalation(self):
+        for headers in (self.auth, {'Origin': 'https://evil.example'},
+                        {'Sec-Fetch-Site': 'cross-site'}, {'X-CSRF-Token': ''}, {'Origin': ''}):
             self.call('POST', ADMIN + '/releases', 403, headers=headers, content=self.package())
-        for name, value in [('VEYRA_OTA_ENABLED', '0'), ('VEYRA_OTA_PROXY_TOKEN', 'short'),
-                            ('VEYRA_OTA_ADMIN_ORIGIN', ''), ('VEYRA_OTA_PUBLIC_KEY_FILE', '')]:
+        for name, value in [('VEYRA_OTA_ENABLED', '0'), ('VEYRA_OTA_PUBLIC_KEY_FILE', '')]:
             with patch.dict(os.environ, {name: value}):
-                self.call('GET', ADMIN, 503, headers=self.admin)
-        self.call('POST', ADMIN + '/releases', 403, headers={k: v for k, v in self.admin.items() if k != 'Origin'}, content=self.package())
-        self.call('GET', ADMIN, 403)
+                self.call('GET', ADMIN, 503)
         self.call('POST', API + '/poll', 401, json={'version': 1, 'hardware': HARDWARE})
+        self.client.cookies.clear()
+        for path in (ADMIN, ADMIN + '/releases', ADMIN + '/jobs/unknown/cancel', ADMIN + '/devices/unknown/jobs'):
+            self.call('POST' if path != ADMIN else 'GET', path, 401,
+                      headers={'X-Veyra-Ota-Admin': 'a' * 48, 'X-Veyra-Ota-User': 'test-admin'})
 
     def test_invalid_images_signatures_manifests_and_truncation(self):
         wrong_key = rsa.generate_private_key(public_exponent=65537, key_size=3072)

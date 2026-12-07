@@ -4,7 +4,8 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from urllib.request import Request, urlopen
+from urllib.request import Request
+from http_admin import urlopen
 
 BASE_URL = os.getenv("VEYRA_BROWSER_URL", "http://127.0.0.1:8787")
 
@@ -17,9 +18,12 @@ def browser_request(path, body=None):
 
 
 def simulate(*args, choice="", success=True):
+    env = dict(os.environ)
+    if os.getenv('VEYRA_TEST_CA'):
+        env['SSL_CERT_FILE'] = os.environ['VEYRA_TEST_CA']
     result = subprocess.run(
         [sys.executable, "-m", "app.device_simulator", "--url", BASE_URL, *args],
-        cwd=Path(__file__).resolve().parents[1], input=choice, text=True, capture_output=True, timeout=30,
+        cwd=Path(__file__).resolve().parents[1], input=choice, text=True, capture_output=True, timeout=30, env=env,
     )
     assert result.returncode == (0 if success else 1), result
     return result.stdout + result.stderr

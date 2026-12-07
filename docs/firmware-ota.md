@@ -16,46 +16,23 @@ Unterbrochene Downloads werden verworfen, nicht fortgesetzt. Nach Neustart währ
 
 ## Administrative Sicherheitsgrenze — vor Betrieb zwingend
 
-Die bisherige Veyra-Verwaltung hat keine Anmeldung. `browser_only` allein ist **keine Authentifizierung**. OTA verwendet daher eine zusätzliche, standardmäßig geschlossene Grenze für **alle** `/settings/firmware`-Routen:
+Alle Verwaltungsrouten verwenden die interne [Administratoranmeldung](authentication.md).
+Firmware-Upload, Freigabe und Abbruch erfordern eine gültige Sitzung, den konfigurierten
+HTTPS-Origin und den sitzungsgebundenen CSRF-Token. Die protokollierte Identität stammt
+vom Administratorkonto. `X-Veyra-Ota-Admin` und `X-Veyra-Ota-User` gewähren keinen Zugriff;
+die bisherigen Variablen `VEYRA_OTA_PROXY_TOKEN` und `VEYRA_OTA_ADMIN_ORIGIN` entfallen.
 
-- `VEYRA_OTA_ENABLED=1`, ein HTTPS-`VEYRA_OTA_ADMIN_ORIGIN`, lesbarer öffentlicher Schlüssel und ein unabhängiges zufälliges `VEYRA_OTA_PROXY_TOKEN` mit mindestens 32 Zeichen sind erforderlich.
-- Der authentifizierende Reverse Proxy entfernt/überschreibt **alle vom Client gelieferten** `X-Veyra-Ota-Admin`- und `X-Veyra-Ota-User`-Header. Erst nach erfolgreicher Anmeldung setzt er den Proxy-Token und die authentifizierte Benutzerkennung.
-- Das Backend vergleicht den Token in konstanter Zeit; die Benutzerkennung wird beim Upload und bei der Freigabe gespeichert. Geräte-Bearer werden an administrativen OTA-Routen ausdrücklich abgelehnt.
-- Änderungen erfordern außerdem den exakten konfigurierten `Origin`; fremde Origins und `Sec-Fetch-Site: cross-site` werden abgelehnt. Kein Token im Frontend, Local Storage oder in URLs.
-- **Den gesamten Browserzugang schützen**, einschließlich `/`, `/static`, `/settings`, bestehender Pairing-Freigaben und sonstiger Verwaltungsrouten. Ein allein geschützter OTA-Pfad lässt die restliche Instanz ungeschützt. Öffentliche Ausnahmen nur gezielt für die benötigten Geräte- und Pairing-Geräterouten konfigurieren.
-- Backend-Port ausschließlich per Loopback/internem Proxy-Netz erreichbar machen. `--forwarded-allow-ips` auf die tatsächlichen Proxy-Adressen beschränken, niemals pauschal `*`. HTTPS-Schema/Host müssen am Backend korrekt ankommen, sonst schlägt die Originprüfung absichtlich fehl.
+OTA bleibt standardmäßig deaktiviert. Zum bewussten Aktivieren sind `VEYRA_OTA_ENABLED=1`
+und ein lesbarer RSA-3072-Schlüssel unter `VEYRA_OTA_PUBLIC_KEY_FILE` erforderlich.
+`compose.ota.example.yaml` ist weiterhin ein explizites Override mit einem Read-only-Mount
+für ausschließlich den öffentlichen Schlüssel. Signaturprüfung und gerätebezogene
+Freigaben bleiben unverändert. Download und Statusmeldungen benötigen weiterhin den
+individuellen Geräteschlüssel, keine Administratorsitzung.
 
-Proxy-Konzept (Platzhalter, **keine fertige Loki-Konfiguration**):
-
-```nginx
-# Innerhalb des bereits korrekt für TLS konfigurierten server-Blocks:
-location / {
-    auth_basic "Veyra";
-    auth_basic_user_file /etc/nginx/veyra.htpasswd;
-    proxy_set_header Authorization "";
-    proxy_set_header X-Veyra-Ota-Admin "<independent-random-proxy-token>";
-    proxy_set_header X-Veyra-Ota-User $remote_user;
-    proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-Proto https;
-    proxy_pass http://veyra_backend;
-}
-location ^~ /api/devices/v1/ {
-    auth_basic off;
-    proxy_set_header X-Veyra-Ota-Admin "";
-    proxy_set_header X-Veyra-Ota-User "";
-    proxy_set_header Authorization $http_authorization;
-    proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-Proto https;
-    proxy_pass http://veyra_backend;
-}
-# Bei benötigter Neukopplung eine gleichartige, explizite Ausnahme für
-# /api/pairing/v1/ einrichten (bestehende Limits beibehalten).
-# Auf server-Ebene: client_max_body_size 9m; sinnvolle Upload-/Request-Limits.
-```
-
-Basic Auth hier ist nur ein mögliches Proxy-Verfahren; bestehendes SSO kann denselben Headervertrag erfüllen. Token mit z. B. `openssl rand -hex 32` erzeugen, getrennt vom Geräteschlüssel verwahren und in Proxy-Logs nicht aufzeichnen. Der Proxy muss die Identität selbst feststellen, nicht einen Browserheader übernehmen. Vor Aktivierung von außen prüfen: anonym `/` und `/settings/firmware` gesperrt; gefälschte Proxyheader wirkungslos; Geräteschlüssel erlauben nur die Geräte-API; direkter Backend-Port unerreichbar. Die tatsächliche Loki-Topologie und deren Absicherung sind hier **nicht überprüft**.
-
-`.env.example` enthält nur Platzhalter. `compose.ota.example.yaml` ist ein **explizites, nicht automatisch geladenes** Override für die Variablen und den öffentlichen Read-only-Schlüssel. Erst nach gemeinsamer Prüfung an die reale Bereitstellung anpassen. Keine vorhandene Compose-Konfiguration schaltet OTA automatisch frei.
+Der TLS-Proxy muss Cookies, Origin und Geräte-Authorization weiterreichen. Kein Proxy-Login
+oder Identitätsheader ist erforderlich. Backend-Port intern halten, Forwarded-IPs auf den
+echten Proxy begrenzen und Uploadlimits für Pakete bis 9 MiB passend einstellen.
+Die Loki-Topologie und deren Absicherung sind hier nicht überprüft oder verändert worden.
 
 ## Partitionierung und tatsächlicher Befund
 
@@ -122,7 +99,7 @@ Frameworkbefund: `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=1` im installierten ESP3
 
    Kein `erase-flash`, kein beliebiges „merged.bin“ auf `0x0`, keine Partitionstabellenmigration über OTA. PlatformIO schreibt Bootloader, Partitionstabelle, initiale OTA-Metadaten und App. Die separate NVS-Region darf nicht überschrieben werden. Upload-Offsets vor Bestätigung prüfen. Nach dem Flash NVS-Auslesung mit Sicherung vergleichen, solange noch keine erwarteten NVS-Schreibvorgänge stattgefunden haben; danach WLAN/Server/Kopplung funktional prüfen. Falls Wiederherstellung nötig: gesichertes NVS nur zur passenden Partitionierung wiederherstellen oder WLAN und Kopplung über den vorhandenen Einrichtungsweg neu durchführen. Vollflash-Backup nur als vollständige Rückkehr zum alten Layout verwenden.
 
-5. Displaygeometrie, Touch, WLAN und `Mit Veyra verbunden` prüfen. Öffentlichen Schlüssel auf dem später freizugebenden Backend read-only einbinden, Proxy-Schutz testen und erst dann OTA-Verwaltung aktivieren. Basisversion 1 muss in der Geräteübersicht erscheinen.
+5. Displaygeometrie, Touch, WLAN und `Mit Veyra verbunden` prüfen. Öffentlichen Schlüssel auf dem später freizugebenden Backend read-only einbinden, Sitzungs- und CSRF-Schutz testen und erst dann OTA-Verwaltung aktivieren. Basisversion 1 muss in der Geräteübersicht erscheinen.
 
 6. Für das erste OTA Version in `veyra_ota_config.hpp` auf **2** erhöhen, mit demselben öffentlichen Schlüssel bauen, offline signieren:
 
@@ -150,10 +127,10 @@ Migration `006_firmware_ota.sql`: unveränderliche Releases mit Binärdatei (`BY
 
 | Route | Berechtigung und Funktion |
 | --- | --- |
-| `GET /settings/firmware` | Proxy-Admin: Releases, Gerätestände, letzte 200 Aufträge |
-| `POST /settings/firmware/releases` | Proxy-Admin + Origin: binäres signiertes Paket |
-| `POST /settings/firmware/devices/{device_id}/jobs` | Proxy-Admin + Origin: `{release_id}` |
-| `POST /settings/firmware/jobs/{job_id}/cancel` | Proxy-Admin + Origin: wartenden Auftrag beenden |
+| `GET /settings/firmware` | Administratorsitzung: Releases, Gerätestände, letzte 200 Aufträge |
+| `POST /settings/firmware/releases` | Administratorsitzung + Origin + CSRF: binäres signiertes Paket |
+| `POST /settings/firmware/devices/{device_id}/jobs` | Administratorsitzung + Origin + CSRF: `{release_id}` |
+| `POST /settings/firmware/jobs/{job_id}/cancel` | Administratorsitzung + Origin + CSRF: wartenden Auftrag beenden |
 | `POST /api/devices/v1/firmware/poll` | Geräteschlüssel: `{version, hardware}`; nur eigener Auftrag |
 | `GET /api/devices/v1/firmware/jobs/{job_id}/image` | Geräteschlüssel: nur eigener aktiver Download |
 | `POST /api/devices/v1/firmware/jobs/{job_id}/status` | Geräteschlüssel: validierter Zustandsübergang |
