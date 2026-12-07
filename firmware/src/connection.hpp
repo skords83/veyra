@@ -14,9 +14,19 @@ struct Settings {
 enum class ConnectionState {
     Unconfigured, Joining, WifiUnavailable, WaitingForClock, Checking,
     Online, Unauthorized, ServerUnavailable, UnexpectedResponse, Demo,
-    StorageError, StartError
+    StorageError, StartError, SetupAP, Pairing, PairingExpired, TlsError
 };
 
+struct SetupInfo {
+    char ssid[33]{};
+    char password[25]{};
+    char ip[16]{};
+    char code[9]{};
+    char url[256]{};
+};
+SetupInfo setupInfo();
+void startWifiSetup();
+bool beginPairing(const Settings &settings);
 bool startConnection();
 Settings savedSettings();
 bool saveAndTest(const Settings &settings);

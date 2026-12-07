@@ -52,6 +52,10 @@ lv_obj_t *home;
 lv_obj_t *settings;
 lv_obj_t *editor;
 lv_obj_t *diagnostics;
+lv_obj_t *setupScreen;
+lv_obj_t *setupText;
+lv_obj_t *setupStatus;
+lv_obj_t *qr;
 lv_obj_t *homeStatus;
 lv_obj_t *settingsStatus;
 lv_obj_t *fieldLabels[4];
@@ -171,6 +175,46 @@ void testConnection(lv_event_t *) {
 }
 
 void refreshStatus(lv_timer_t *) {
+    const auto info = setupInfo();
+    static SetupInfo previousInfo{};
+    if (memcmp(&info, &previousInfo, sizeof(info)) != 0) {
+        const bool newCode = info.code[0] && strcmp(info.code, previousInfo.code) != 0;
+        previousInfo = info;
+        if (newCode) lv_screen_load(setupScreen);
+        char text[320];
+        if (info.ssid[0]) {
+            snprintf(text, sizeof(text), "WLAN: %s\nPasswort: %s\n\nIm Browser öffnen:\nhttp://192.168.4.1\n\nWLAN und Veyra-Adresse eingeben.", info.ssid, info.password);
+            lv_screen_load(setupScreen);
+        } else {
+            snprintf(text, sizeof(text), "Lokale IP: %s\n\nKopplungscode: %s\n\nQR-Code scannen und den Code\nin Veyra vergleichen.\nGerätenamen vergeben und bestätigen.", info.ip[0] ? info.ip : "—", info.code[0] ? info.code : "—");
+        }
+        lv_label_set_text(setupText, text);
+        if (info.url[0]) {
+            lv_obj_remove_flag(qr, LV_OBJ_FLAG_HIDDEN);
+            if (lv_qrcode_update(qr, info.url, strlen(info.url)) != LV_RESULT_OK) {
+                lv_obj_add_flag(qr, LV_OBJ_FLAG_HIDDEN);
+            } else {
+                // Compress the I1 bitmap in place: no RGB transform layer (~100 KiB).
+                auto *buffer = lv_canvas_get_draw_buf(qr);
+                constexpr int width = 220;
+                constexpr int corrected = int(width * geometry::xFactor);
+                constexpr int margin = (width - corrected) / 2;
+                unsigned char row[32];
+                for (int y = 0; y < width; ++y) {
+                    auto *pixels = buffer->data + 8 + y * buffer->header.stride;
+                    memcpy(row, pixels, (width + 7) / 8);
+                    memset(pixels, 0, (width + 7) / 8);
+                    for (int x = 0; x < corrected; ++x) {
+                        int source = x * width / corrected;
+                        if (row[source / 8] & (0x80 >> (source % 8)))
+                            pixels[(x + margin) / 8] |= 0x80 >> ((x + margin) % 8);
+                    }
+                }
+                lv_obj_invalidate(qr);
+            }
+        } else lv_obj_add_flag(qr, LV_OBJ_FLAG_HIDDEN);
+    }
+    lv_label_set_text(setupStatus, statusText(connectionState()));
     static auto previousState = ConnectionState::Unconfigured;
     const auto state = connectionState();
     if (state == previousState && !refreshNeeded) return;
@@ -293,6 +337,32 @@ void showDiagnostics(lv_event_t *) {
     lv_screen_load(diagnostics);
 }
 
+void buildSetup() {
+    setupScreen = surface(nullptr, 0, 0, 0, 0, background, 0);
+    label(setupScreen, "WLAN und Kopplung", 32, 24, &veyra_panel_36);
+    button(setupScreen, "Zurück", 630, 22, 138, 52, false,
+           [](lv_event_t *) { lv_screen_load(settings); });
+    setupText = label(setupScreen, "WLAN und Server unter Einstellungen eingeben.\nOder den temporären WLAN-Zugang starten.", 32, 105, &font18);
+    lv_obj_set_width(setupText, 440);
+    setupStatus = label(setupScreen, "", 32, 364, &font18, accent);
+    qr = lv_qrcode_create(setupScreen);
+    lv_qrcode_set_size(qr, 220);
+    lv_qrcode_set_dark_color(qr, lv_color_black());
+    lv_qrcode_set_light_color(qr, lv_color_white());
+    lv_obj_set_pos(qr, 528, 116);
+    lv_obj_set_style_border_width(qr, 20, 0);
+    lv_obj_set_style_border_color(qr, lv_color_white(), 0);
+    lv_obj_add_flag(qr, LV_OBJ_FLAG_HIDDEN);
+    button(setupScreen, "WLAN einrichten", 32, 408, 230, 54, false,
+           [](lv_event_t *) { startWifiSetup(); });
+    button(setupScreen, "Neu koppeln", 484, 408, 284, 54, true,
+           [](lv_event_t *) {
+               if (!beginPairing(draft)) {
+                   lv_label_set_text(setupText, "Bitte zuerst WLAN und eine gültige\nHTTPS-Serveradresse unter Einstellungen\neingeben.");
+               }
+           });
+}
+
 void buildSettings() {
     settings = surface(nullptr, 0, 0, 0, 0, background, 0);
     label(settings, "Einstellungen", 32, 24, &veyra_panel_36);
@@ -314,6 +384,8 @@ void buildSettings() {
 #else
     const char *action = "Speichern und testen";
 #endif
+    button(settings, "Kopplung", 277, 408, 190, 54, false,
+           [](lv_event_t *) { lv_screen_load(setupScreen); });
     button(settings, "Displaydiagnose", 32, 408, 230, 54, false, showDiagnostics);
     button(settings, action, 484, 408, 284, 54, true, testConnection);
 }
@@ -363,6 +435,7 @@ void showInterface() {
     font28.fallback = &veyra_panel_latin_28;
     buildHome();
     buildSettings();
+    buildSetup();
     buildEditor();
     refreshStatus(nullptr);
     lv_screen_load(home);

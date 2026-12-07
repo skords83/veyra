@@ -115,6 +115,7 @@ jobs:
           python -m playwright install --with-deps chromium
           python tests/browser_smoke.py
           python tests/device_browser_smoke.py
+          python tests/pairing_browser_smoke.py
       - name: Device simulator smoke test
         env:
           POSTGRES_PASSWORD: local_ci_only

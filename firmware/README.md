@@ -162,7 +162,13 @@ SDK-Warnungen zu fehlenden Feldinitialisierern und die Toolchain-Warnung zu
 `.note.GNU-stack` bleiben bestehen. Keine Hardwareprüfung oder Änderung am Backend
 bzw. produktiven Loki-Deployment wurde vorgenommen.
 
-## Erstkonfiguration und Loki
+## WLAN-Portal und QR-Kopplung (4.2)
+
+Der neue Einrichtungsablauf, die Freischaltung am geschützten Veyra-Zugang und alle
+Hardware-Prüfpunkte stehen in [WLAN und Kopplung](../docs/pairing.md). Ohne WLAN startet
+die Firmware einen temporären zufällig abgesicherten AP. Der manuelle Weg bleibt erhalten.
+
+## Manuelle Erstkonfiguration und Loki
 
 1. Einen Geräteschlüssel in der vorgesehenen Veyra-Instanz mit `python -m app.device_keys create 'Filamentwaage'` im API-Container provisionieren. Die [Geräte-API-Dokumentation](../docs/device-api.md) zeigt den vollständigen Compose-Befehl.
 2. Am Display **Einstellungen** öffnen. WLAN-Namen, WLAN-Passwort, Basisadresse und Geräteschlüssel eingeben. Die Basisadresse ist die vom WLAN aus erreichbare HTTPS-Adresse des geschützten Veyra-Zugangs auf Loki, z. B. `https://veyra.example.org`. Optional sind ein Port und ein abschließender Schrägstrich. Der Pfad `/api/devices/v1` wird intern ergänzt.
@@ -174,7 +180,7 @@ Der Test sendet `GET /api/devices/v1/measurements/00000000-0000-0000-0000-000000
 
 ## Grenzen und Inbetriebnahmeprüfung
 
-- WLAN läuft im Stationsmodus auf 2,4 GHz. SSID und Passwort werden manuell eingegeben. Die eingebaute Touch-Tastatur deckt die üblichen ASCII-Zeichen ab. WLAN-Enterprise, IPv6-Literale in der Serveradresse und ein Einrichtungsportal sind außerhalb dieses Meilensteins.
+- WLAN läuft im Stationsmodus auf 2,4 GHz. SSID und Passwort werden im lokalen Portal oder manuell eingegeben. Die eingebaute Touch-Tastatur deckt die üblichen ASCII-Zeichen ab. WLAN-Enterprise, IPv6-Literale in der Serveradresse sind nicht unterstützt.
 - WLAN-Passwort und Geräteschlüssel werden verdeckt dargestellt und in der Standard-NVS-Partition gespeichert. Der Build aktiviert keine Flash-Verschlüsselung. Vor Abgabe des Geräts kann der Schlüssel serverseitig widerrufen und der Flash bewusst gelöscht werden.
 - Display und Touch des bisherigen Demo-Builds wurden inzwischen vom Nutzer auf Hardware bestätigt, mit der oben dokumentierten horizontalen Streckung. Physische Geometrie der korrigierten Firmware, Bildstabilität unter WLAN-Last, Wiederverbindung und TLS-Handshake bleiben auf der Waage zu prüfen.
 

@@ -12,6 +12,7 @@ from .catalog import CATALOG, create_local_color, create_manual, matching_color,
 from .db import Database, new_id, timestamp
 from .devices import device_router
 from .device_management import management_router
+from .pairing import pairing_routers
 from .settings import INSTALLATION_OWNER, settings_router
 from .spools import Input, SPOOLS, TagCreate, link_nfc, require_spool
 
@@ -118,6 +119,8 @@ def create_app(database=None):
 
     app.include_router(device_router(database))
     app.include_router(management_router(database))
+    for router in pairing_routers(database):
+        app.include_router(router)
     app.include_router(settings_router(database))
     app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 

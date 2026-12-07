@@ -32,6 +32,11 @@ let settingsRequest;
 let searchTimer;
 
 function showView(focus = false) {
+  const pairing = /^#einstellungen\/geraete\/koppeln\/([A-Z2-9]{8})$/.exec(location.hash);
+  if (pairing) {
+    history.replaceState(null, '', '#einstellungen/geraete');
+    openPairing(pairing[1]);
+  }
   const view = { '#katalog': 'catalog', '#einstellungen': 'settings', '#einstellungen/geraete': 'settings' }[location.hash] || 'stock';
   const heading = byId('view-heading');
   heading.textContent = { stock: 'Meine Spulen', catalog: 'Filamentkatalog', settings: 'Einstellungen' }[view];
@@ -693,3 +698,21 @@ submit(byId('device-revoke-form'), async () => {
 window.addEventListener('hashchange', () => showView(true));
 showView();
 loadStock();
+
+function openPairing(code = '') {
+  const form = byId('pair-form');
+  form.reset();
+  form.elements.code.value = code;
+  status(form);
+  byId('pair-dialog').showModal();
+}
+byId('pair-device').addEventListener('click', () => openPairing());
+byId('pair-form').elements.code.addEventListener('input', event => {
+  event.target.value = event.target.value.toUpperCase();
+});
+submit(byId('pair-form'), async data => {
+  await request('/settings/pairing/approve', {method: 'POST', body: data});
+  byId('pair-dialog').close();
+  deviceNotice.textContent = 'Kopplung bestätigt. Die Waage holt ihren Schlüssel ab und prüft die Verbindung. Anschließend Geräteübersicht neu laden.';
+  deviceNotice.append(action('Geräte laden', loadDevices));
+});
