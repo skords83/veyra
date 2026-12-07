@@ -1,4 +1,5 @@
 #include "connection.hpp"
+#include "ota.hpp"
 #include "ui.hpp"
 #include "panel_geometry.h"
 #include "geometry/circle_mask.h"
@@ -217,11 +218,15 @@ void refreshStatus(lv_timer_t *) {
     lv_label_set_text(setupStatus, statusText(connectionState()));
     static auto previousState = ConnectionState::Unconfigured;
     const auto state = connectionState();
-    if (state == previousState && !refreshNeeded) return;
+    const auto ota = otaDisplay();
+    static char previousOta[96]{};
+    bool otaChanged = strcmp(previousOta, ota.text) != 0;
+    strcpy(previousOta, ota.text);
+    if (state == previousState && !refreshNeeded && !otaChanged) return;
     previousState = state;
     refreshNeeded = false;
     const auto color = lv_color_hex(state == ConnectionState::Online ? success : accent);
-    lv_label_set_text(homeStatus, statusText(state));
+    lv_label_set_text(homeStatus, ota.text[0] ? ota.text : statusText(state));
     lv_obj_set_style_text_color(homeStatus, color, 0);
     if (!validationShown) {
         lv_label_set_text(settingsStatus, statusText(state));

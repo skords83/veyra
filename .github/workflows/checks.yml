@@ -30,7 +30,7 @@ jobs:
         run: |
           docker compose exec -T db createdb -U veyra veyra_test
           docker compose run --rm --no-deps -T \
-            -v "$PWD/tests:/srv/tests:ro" -v "$PWD/requirements-dev.txt:/srv/requirements-dev.txt:ro" \
+            -v "$PWD/tests:/srv/tests:ro" -v "$PWD/firmware:/srv/firmware:ro" -v "$PWD/requirements-dev.txt:/srv/requirements-dev.txt:ro" \
             -e VEYRA_TEST_POSTGRES_DSN=postgresql://veyra:local_ci_only@db/veyra_test api \
             sh -ec 'python -m venv /tmp/test-env
               /tmp/test-env/bin/pip install -r requirements-dev.txt
@@ -114,6 +114,7 @@ jobs:
           python -m pip install playwright==1.56.0
           python -m playwright install --with-deps chromium
           python tests/browser_smoke.py
+          python tests/firmware_browser_smoke.py
           python tests/device_browser_smoke.py
           python tests/pairing_browser_smoke.py
       - name: Device simulator smoke test

@@ -1,0 +1,11 @@
+# Explicit opt-in override; NOT used by normal docker compose commands.
+# Copy/review paths and proxy configuration first. See docs/firmware-ota.md.
+services:
+  api:
+    environment:
+      VEYRA_OTA_ENABLED: ${VEYRA_OTA_ENABLED:-0}
+      VEYRA_OTA_ADMIN_ORIGIN: ${VEYRA_OTA_ADMIN_ORIGIN:?Set protected HTTPS origin}
+      VEYRA_OTA_PROXY_TOKEN: ${VEYRA_OTA_PROXY_TOKEN:?Set independent proxy secret}
+      VEYRA_OTA_PUBLIC_KEY_FILE: /run/veyra/ota-public.pem
+    volumes:
+      - ./ota-public.pem:/run/veyra/ota-public.pem:ro

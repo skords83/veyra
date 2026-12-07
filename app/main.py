@@ -10,6 +10,7 @@ from pydantic import Field, StringConstraints, field_validator, model_validator
 
 from .catalog import CATALOG, create_local_color, create_manual, matching_color, set_overrides
 from .db import Database, new_id, timestamp
+from .firmware import firmware_routers
 from .devices import device_router
 from .device_management import management_router
 from .pairing import pairing_routers
@@ -117,6 +118,8 @@ def create_app(database=None):
         details = [{key: entry[key] for key in ("loc", "msg", "type")} for entry in error.errors()]
         return JSONResponse(status_code=422, content={"detail": details})
 
+    for router in firmware_routers(database):
+        app.include_router(router)
     app.include_router(device_router(database))
     app.include_router(management_router(database))
     for router in pairing_routers(database):

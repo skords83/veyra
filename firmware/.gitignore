@@ -1,2 +1,3 @@
 .pio/
 include/veyra_local_ca.hpp
+include/veyra_ota_public_key.hpp
