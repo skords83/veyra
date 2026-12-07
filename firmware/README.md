@@ -33,7 +33,7 @@ In 4.1 bleiben GPIO 43, 44 und 6 auf Anwendungsseite unkonfiguriert. Für 4.2/4.
 
 Das Build-Profil setzt die angegebenen 16 MB Flash voraus. Der öffentlich verfügbare V1.2-Schaltplan nennt ein N8R8-Modul mit 8 MB Flash. Prüfe deshalb die tatsächliche Flashgröße deiner Platine vor dem Upload, etwa über die Modulfamilie oder mit `esptool --chip esp32s3 --port <Port> flash-id`. [Waveshare-Schaltplan V1.2](https://files.waveshare.net/wiki/ESP32-S3-Touch-LCD-7/ESP32-S3-Touch-LCD-7-Sch.pdf)
 
-Vorausgesetzt sind Python 3.12 mit pip und Git. `platformio.ini` fixiert pioarduino 54.03.21 mit Arduino-ESP32 3.2.1, ESP32 Display Panel 1.0.4, ESP32 IO Expander 1.1.1 und esp-lib-utils 0.2.0 (jeweils Apache-2.0 für die drei Espressif-Bibliotheken) sowie LVGL 9.3.0 (MIT). Das lokale Boardprofil konfiguriert 16 MB Flash, QIO, Octal-PSRAM, die Arduino-Partitionstabelle `default_16MB.csv` und einen 6,25-MiB-App-Slot.
+Vorausgesetzt sind Python 3.12 mit pip und Git. `platformio.ini` fixiert pioarduino 54.03.21 mit Arduino-ESP32 3.2.1, ESP32 Display Panel 1.0.4, ESP32 IO Expander 1.1.1 und esp-lib-utils 0.2.0 (jeweils Apache-2.0 für die drei Espressif-Bibliotheken) sowie LVGL 9.3.0 (MIT). Das lokale Boardprofil konfiguriert 16 MB Flash, QIO, Octal-PSRAM, die explizite Partitionstabelle `partitions_ota.csv` mit zwei 7,9375-MiB-App-Slots. Für die einmalige Migration und die Schlüsselerstellung gilt [Firmware-OTA](../docs/firmware-ota.md). Ohne lokal hinterlegten öffentlichen Signaturschlüssel bleibt OTA deaktiviert.
 
 ~~~bash
 python3.12 -m venv .venv

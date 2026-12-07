@@ -1,4 +1,5 @@
 #include "connection.hpp"
+#include "ota.hpp"
 #include "setup_portal.hpp"
 
 #include <Arduino.h>
@@ -176,6 +177,7 @@ void connectionTask(void *) {
     if (!savedSettings().ssid[0]) setupRequested = true;
 
     for (;;) {
+        otaNetworkAlive();
         if (setupRequested.exchange(false)) {
             memset(token, 0, sizeof(token)); pairingStarted = false;
             active = {}; hadWifi = false; storeOnJoin = false;
@@ -278,6 +280,7 @@ void connectionTask(void *) {
             if (state != ConnectionState::Online) state = ConnectionState::Checking;
             const auto result = checkBackend(active);
             if (uxQueueMessagesWaiting(requests) == 0) state = result;
+            if (result == ConnectionState::Online) otaPoll(active);
             lastProbe = millis();
         }
     }

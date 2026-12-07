@@ -716,3 +716,105 @@ submit(byId('pair-form'), async data => {
   deviceNotice.textContent = 'Kopplung bestätigt. Die Waage holt ihren Schlüssel ab und prüft die Verbindung. Anschließend Geräteübersicht neu laden.';
   deviceNotice.append(action('Geräte laden', loadDevices));
 });
+
+// OTA authorization is supplied by the authenticated reverse proxy, never by
+// localStorage, a device key, a browser-entered shared token or a URL parameter.
+const firmwarePanel = element('section', null, 'device-item');
+firmwarePanel.setAttribute('aria-label', 'Firmwareverwaltung');
+const firmwareNotice = element('p', 'Firmwareverwaltung wird geprüft …', 'muted');
+firmwareNotice.setAttribute('role', 'status');
+const firmwareRows = element('div');
+const firmwareUpload = element('input');
+firmwareUpload.type = 'file';
+firmwareUpload.accept = '.veyra';
+firmwareUpload.setAttribute('aria-label', 'Signiertes Firmwarepaket auswählen');
+const firmwareUploadButton = action('Firmware hochladen', async () => {
+  const file = firmwareUpload.files[0];
+  if (!file) { firmwareNotice.textContent = 'Bitte ein signiertes .veyra-Paket auswählen.'; return; }
+  if (file.size > 8327168) { firmwareNotice.textContent = 'Das Firmwarepaket ist zu groß.'; return; }
+  firmwareUploadButton.disabled = true;
+  try {
+    const response = await fetch('/settings/firmware/releases', {
+      method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file,
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || 'Hochladen fehlgeschlagen');
+    firmwareUpload.value = '';
+    await loadFirmware();
+    firmwareNotice.textContent = `Version ${result.version} geprüft und gespeichert. Jetzt für eine Waage freigeben.`;
+  } catch (error) { firmwareNotice.textContent = error.message; }
+  finally { firmwareUploadButton.disabled = false; }
+});
+firmwarePanel.append(element('h3', 'Firmware'),
+  element('p', 'Signiertes Paket hochladen und gezielt für eine Waage freigeben. Die Waage muss zuvor einmal per USB auf die OTA-Basis umgestellt werden.', 'muted'),
+  firmwareUpload, firmwareUploadButton, firmwareNotice, firmwareRows);
+byId('devices-section').append(firmwarePanel);
+let firmwareLoading = false;
+const firmwareStates = { queued: 'Wartet auf die Waage', downloading: 'Wird geladen', rebooting: 'Neustart und Selbstprüfung',
+  succeeded: 'Erfolgreich installiert', failed: 'Fehlgeschlagen', expired: 'Auftrag abgelaufen – Gerät prüfen', cancelled: 'Abgebrochen' };
+const firmwareErrors = { download: 'Download oder Verbindung unterbrochen', manifest: 'Version, Hardware oder Gültigkeit passt nicht',
+  signature: 'Signatur ungültig', image: 'Firmwareimage ungültig', storage: 'Flash- oder Konfigurationsspeicher nicht bereit',
+  boot: 'Startprüfung fehlgeschlagen; bisherige Firmware aktiv', interrupted: 'Update durch Neustart unterbrochen' };
+async function loadFirmware() {
+  if (firmwareLoading) return;
+  firmwareLoading = true;
+  try {
+    const [data, devices] = await Promise.all([request('/settings/firmware'), request(devicePath)]);
+    firmwareUpload.disabled = firmwareUploadButton.disabled = false;
+    firmwareRows.replaceChildren();
+    for (const device of devices.filter(device => !device.revoked_at)) {
+      const installed = data.devices.find(item => item.device_id === device.id);
+      const jobs = data.jobs.filter(item => item.device_id === device.id);
+      const latest = jobs[0];
+      const active = latest && ['queued', 'downloading', 'rebooting'].includes(latest.status);
+      const row = element('article', null, 'device-item');
+      row.append(element('h4', device.name), element('p', installed
+        ? `Installierte Version: ${installed.version} · zuletzt gemeldet ${new Date(installed.seen_at).toLocaleString('de-DE')}`
+        : 'Noch keine OTA-Basis gemeldet. USB-Installation erforderlich.', 'muted'));
+      if (latest) {
+        const state = element('p', `${firmwareStates[latest.status]} · ${latest.progress} %${latest.error ? ' · ' + (firmwareErrors[latest.error] || latest.error) : ''}`);
+        state.setAttribute('role', 'status');
+        row.append(state);
+        if (active) {
+          const progress = element('progress'); progress.max = 100; progress.value = latest.progress;
+          progress.setAttribute('aria-label', `Updatefortschritt ${device.name}`); row.append(progress);
+        }
+      }
+      const choices = data.releases.filter(release => installed && release.hardware === installed.hardware &&
+        release.version > installed.version && release.expires_at * 1000 > Date.now());
+      const select = element('select'); select.setAttribute('aria-label', `Verfügbare Firmware für ${device.name}`);
+      for (const release of choices) { const option = element('option', `Version ${release.version}`); option.value = release.id; select.append(option); }
+      if (!choices.length) select.append(element('option', 'Keine neuere gültige Firmware verfügbar'));
+      select.disabled = !choices.length || Boolean(active);
+      const update = action('Firmware aktualisieren', async () => {
+        update.disabled = true;
+        try {
+          await request(`/settings/firmware/devices/${device.id}/jobs`, { method: 'POST', body: { release_id: select.value } });
+          await loadFirmware();
+        } catch (error) { firmwareNotice.textContent = error.message; update.disabled = false; }
+      });
+      update.disabled = select.disabled;
+      row.append(select, update);
+      if (latest?.status === 'queued') row.append(action('Auftrag abbrechen', async () => {
+        try { await request(`/settings/firmware/jobs/${latest.id}/cancel`, { method: 'POST' }); await loadFirmware(); }
+        catch (error) { firmwareNotice.textContent = error.message; }
+      }));
+      if (jobs.length > 1) {
+        const history = element('details'); history.append(element('summary', 'Updateverlauf'));
+        for (const job of jobs) history.append(element('p', `${new Date(job.created_at).toLocaleString('de-DE')} · ${firmwareStates[job.status]}${job.error ? ' · ' + firmwareErrors[job.error] : ''}`));
+        row.append(history);
+      }
+      firmwareRows.append(row);
+    }
+    firmwareNotice.textContent = 'Freigaben gelten für genau ein Gerät und höchstens eine Stunde. Status wird automatisch aktualisiert.';
+  } catch (error) {
+    firmwareNotice.textContent = error.message;
+    firmwareUpload.disabled = firmwareUploadButton.disabled = true;
+    firmwareRows.replaceChildren();
+  } finally { firmwareLoading = false; }
+}
+window.addEventListener('hashchange', () => { if (location.hash === '#einstellungen/geraete') loadFirmware(); });
+if (location.hash === '#einstellungen/geraete') loadFirmware();
+setInterval(() => {
+  if (location.hash === '#einstellungen/geraete' && !document.hidden && !firmwarePanel.contains(document.activeElement) && !document.querySelector('dialog[open]')) loadFirmware();
+}, 5000);

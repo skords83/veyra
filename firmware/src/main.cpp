@@ -1,4 +1,5 @@
 #include "connection.hpp"
+#include "ota.hpp"
 #include "display.hpp"
 #include "ui.hpp"
 
@@ -11,9 +12,11 @@ bool displayReady;
 
 void setup() {
     Serial.begin(115200);
+    veyra::otaBootStart();
     displayReady = veyra::startDisplay();
     if (!displayReady) {
         Serial.println("Veyra: Initialisierung von Display, Touch oder PSRAM fehlgeschlagen");
+        veyra::otaBootTick(false);
         return;
     }
     veyra::startConnection();
@@ -22,5 +25,6 @@ void setup() {
 
 void loop() {
     if (displayReady) lv_timer_handler();
+    veyra::otaBootTick(displayReady);
     delay(5);
 }

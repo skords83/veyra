@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'firmware/**'
+      - 'app/firmware_package.py'
+      - 'requirements.txt'
       - '.github/workflows/firmware.yml'
   workflow_dispatch:
 permissions:
@@ -26,3 +28,18 @@ jobs:
           cmake -S firmware/tests/host -B /tmp/veyra-display-host
           cmake --build /tmp/veyra-display-host -j 2
           ctest --test-dir /tmp/veyra-display-host --output-on-failure
+      - name: Build and verify enabled OTA with an ephemeral test key
+        run: |
+          python -m pip install -r requirements.txt
+          umask 077
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out /tmp/ota-test-private.pem
+          openssl pkey -in /tmp/ota-test-private.pem -pubout -out /tmp/ota-test-public.pem
+          trap 'rm -f /tmp/ota-test-private.pem firmware/include/veyra_ota_public_key.hpp' EXIT
+          python firmware/scripts/package_ota.py header --public-key /tmp/ota-test-public.pem --output firmware/include/veyra_ota_public_key.hpp
+          pio run -d firmware -e waveshare_lcd7
+          python firmware/scripts/package_ota.py pack --private-key /tmp/ota-test-private.pem --image firmware/.pio/build/waveshare_lcd7/firmware.bin --output /tmp/ota-test.veyra
+          python - <<'PYTHON'
+          from pathlib import Path
+          from app.firmware_package import unpack_package
+          unpack_package(Path('/tmp/ota-test.veyra').read_bytes(), Path('/tmp/ota-test-public.pem').read_bytes())
+          PYTHON
