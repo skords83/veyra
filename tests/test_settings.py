@@ -24,7 +24,7 @@ class SettingsTest(InventoryFixture):
         self.assertEqual(self.call("GET", SETTINGS, 200), {"manufacturer_ids": []})
         ids = self.save("SUNLU", "Lokale Marke")
         self.call("PUT", SETTINGS, 422, json={"manufacturer_ids": [ids[0], "missing"]})
-        with TestClient(create_app(self.database), backend_options=BACKEND) as restarted:
+        with TestClient(create_app(self.database), base_url="https://testserver", cookies=self.client.cookies, headers=self.client.headers, backend_options=BACKEND) as restarted:
             self.assertEqual(restarted.get(SETTINGS).json(), {"manufacturer_ids": ids})
         self.save("Lokale Marke")
         with self.database.connect(write=True) as db:

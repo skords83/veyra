@@ -76,7 +76,7 @@ class PairingTest(InventoryFixture):
                         {'Origin': 'https://evil.example'}, {'Sec-Fetch-Site': 'cross-site'}):
             response = self.client.post(ADMIN, json={'name': 'No', 'code': grant['code']}, headers=headers)
             self.assertEqual(response.status_code, 403)
-        self.assertEqual(self.client.post('/api/pairing/v1/requests').status_code, 400)
+        self.assertEqual(self.client.post('http://testserver/api/pairing/v1/requests').status_code, 400)
         self.assertEqual(self.client.post(PUBLIC + '/approve', json={'code': grant['code'], 'name': 'No'}).status_code, 404)
         for data in ({'code': grant['code'], 'name': ' '}, {'code': '../bad', 'name': 'No'},
                      {'code': grant['code'], 'name': 'No', 'type_id': 'printer'}):

@@ -7,6 +7,10 @@ import tempfile
 import time
 from pathlib import Path
 
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from app.auth import set_password
+from app.db import Database
 import httpx
 from playwright.sync_api import expect, sync_playwright
 
@@ -21,7 +25,11 @@ def main():
         with socket.socket() as sock:
             sock.bind(('127.0.0.1', 0))
             port = sock.getsockname()[1]
-        env = {**os.environ, 'VEYRA_SQLITE_PATH': str(root / 'test.sqlite'), 'VEYRA_PAIRING_ENABLED': '1'}
+        base = f'https://localhost:{port}'
+        database = Database(root / 'test.sqlite')
+        database.migrate()
+        set_password(database, 'test-admin', 'isolated pairing password', initialize=True)
+        env = {**os.environ, 'VEYRA_PUBLIC_ORIGIN': base, 'VEYRA_SQLITE_PATH': str(root / 'test.sqlite'), 'VEYRA_PAIRING_ENABLED': '1'}
         import sys
         process = subprocess.Popen([sys.executable, '-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1',
                                     '--port', str(port), '--ssl-certfile', str(cert), '--ssl-keyfile', str(key)],
@@ -45,7 +53,7 @@ def main():
                 except httpx.ConnectError:
                     pass
                 with sync_playwright() as playwright:
-                    browser = playwright.chromium.launch()
+                    browser = playwright.chromium.launch(executable_path=os.getenv('VEYRA_CHROMIUM_PATH'))
                     for width in (390, 800, 1440):
                         # Only the browser fixture bypasses trust for its temporary CA.
                         page = browser.new_page(viewport={'width': width, 'height': 844}, ignore_https_errors=True)
@@ -53,10 +61,14 @@ def main():
                         auth = {'Authorization': 'Bearer ' + grant['token']}
                         assert device.post('/api/pairing/v1/claim', headers=auth).status_code == 202
                         page.goto(base + '/#einstellungen/geraete/koppeln/' + grant['code'])
+                        expect(page.get_by_role('button', name='Anmelden', exact=True)).to_be_visible()
+                        page.get_by_label('Benutzername').fill('test-admin')
+                        page.get_by_label('Passwort', exact=True).fill('isolated pairing password')
+                        page.get_by_role('button', name='Anmelden', exact=True).click()
                         form = page.locator('#pair-dialog')
                         expect(form).to_be_visible()
                         expect(form.get_by_label('Kopplungscode')).to_have_value(grant['code'])
-                        assert device.get('/settings/devices').json() == [] if width == 390 else True
+                        assert device.get('/settings/devices').status_code == 401
                         form.get_by_label('Gerätename').fill(f'Kopplungswaage {width}')
                         assert form.evaluate('node => node.scrollWidth <= node.clientWidth')
                         page.screenshot(path=f'/tmp/veyra-pairing-{width}.png')

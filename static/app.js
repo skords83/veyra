@@ -1,3 +1,30 @@
+// Session state stays in memory; the HttpOnly cookie is managed by the browser.
+const sessionResponse = await window.fetch('/auth/session', { credentials: 'same-origin' });
+if (!sessionResponse.ok) {
+  location.replace('/login' + location.hash);
+  throw Error('Anmeldung erforderlich');
+}
+const adminSession = await sessionResponse.json();
+async function fetch(path, options = {}) {
+  const headers = new Headers(options.headers);
+  if (!['GET', 'HEAD', 'OPTIONS'].includes((options.method || 'GET').toUpperCase())) {
+    headers.set('X-CSRF-Token', adminSession.csrf_token);
+  }
+  const response = await window.fetch(path, { ...options, headers, credentials: 'same-origin' });
+  if (response.status === 401) {
+    location.replace('/login' + location.hash);
+    throw Error('Sitzung abgelaufen');
+  }
+  return response;
+}
+document.querySelector('#logout').addEventListener('click', async () => {
+  try {
+    const response = await fetch('/auth/logout', { method: 'POST' });
+    if (!response.ok) throw Error('Abmeldung fehlgeschlagen. Bitte erneut versuchen.');
+    location.replace('/login' + location.hash);
+  } catch (error) { window.alert(error.message); }
+});
+
 const byId = id => document.getElementById(id);
 const search = byId('search');
 const stock = byId('stock');
@@ -717,8 +744,7 @@ submit(byId('pair-form'), async data => {
   deviceNotice.append(action('Geräte laden', loadDevices));
 });
 
-// OTA authorization is supplied by the authenticated reverse proxy, never by
-// localStorage, a device key, a browser-entered shared token or a URL parameter.
+// OTA uses the same administrator session and CSRF protection as inventory.
 const firmwarePanel = element('section', null, 'device-item');
 firmwarePanel.setAttribute('aria-label', 'Firmwareverwaltung');
 const firmwareNotice = element('p', 'Firmwareverwaltung wird geprüft …', 'muted');

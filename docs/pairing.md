@@ -6,12 +6,11 @@ Keine Bereitstellung auf Loki und kein Flashen gehören zu dieser Änderung.
 
 ## Vertrauensgrenze und Freischaltung
 
-Veyra hat weiterhin **keine Benutzerkonten**. Die Kopplung ersetzt keinen
-Administrationsschutz. Browserzugriff auf die gesamte Oberfläche einschließlich
-`/settings/devices` und `/settings/pairing/approve` muss am Reverse Proxy durch
-bestehende Administratorauthentifizierung bzw. das ausschließlich vertrauenswürdige
-Administrationsnetz geschützt bleiben. Ein Geräteschlüssel gewährt dort keinen Zugriff.
-Origin-/Fetch-Metadata-Prüfungen sind zusätzlicher CSRF-Schutz, keine Anmeldung.
+Veyra verwendet eine interne [Administratoranmeldung](authentication.md).
+Browserzugriff auf Bestandsdaten, `/settings/devices` und `/settings/pairing/approve`
+erfordert eine gültige Sitzung; Änderungen zusätzlich Origin- und CSRF-Prüfung.
+Ein Geräteschlüssel gewährt dort keinen Zugriff. Die beiden Pairing-Geräterouten
+bleiben gezielte Ausnahmen mit ihren bestehenden Limits und Einmalberechtigungen.
 
 Die Kopplung ist standardmäßig deaktiviert. Erst nach Prüfung dieser Trennung in der
 gewünschten Installation `VEYRA_PAIRING_ENABLED=1` setzen und den API-Dienst bewusst

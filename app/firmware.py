@@ -1,11 +1,12 @@
 """Fail-closed OTA administration and device-scoped delivery."""
-import hmac
 import os
 import time
 from pathlib import Path
 from typing import Literal
 from uuid import UUID
 
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.exceptions import InvalidSignature
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import Field
@@ -21,19 +22,17 @@ ACTIVE = ('queued', 'downloading', 'rebooting')
 
 def admin(request: Request, response: Response):
     browser_only(request, response)
-    token = os.getenv('VEYRA_OTA_PROXY_TOKEN', '')
-    origin = os.getenv('VEYRA_OTA_ADMIN_ORIGIN', '')
-    if (os.getenv('VEYRA_OTA_ENABLED') != '1' or len(token) < 32 or
-            not origin.startswith('https://') or not os.getenv('VEYRA_OTA_PUBLIC_KEY_FILE')):
-        raise HTTPException(503, 'OTA-Verwaltung gesperrt: Proxy-Schutz und Prüfschlüssel konfigurieren')
-    if not hmac.compare_digest(request.headers.get('x-veyra-ota-admin', ''), token):
-        raise HTTPException(403, 'Geschützter administrativer Zugang erforderlich')
-    if request.method != 'GET' and request.headers.get('origin') != origin:
-        raise HTTPException(403, 'Administrativer Ursprung fehlt oder stimmt nicht')
-    actor = request.headers.get('x-veyra-ota-user', '')
-    if not actor or len(actor) > 120 or not actor.isprintable():
-        raise HTTPException(403, 'Authentifizierte Proxy-Identität fehlt')
-    return actor
+    if not getattr(request.state, 'admin', None):
+        raise HTTPException(401, 'Anmeldung erforderlich')
+    try:
+        if os.getenv('VEYRA_OTA_ENABLED') != '1':
+            raise ValueError('disabled')
+        key = serialization.load_pem_public_key(Path(os.environ['VEYRA_OTA_PUBLIC_KEY_FILE']).read_bytes())
+        if not isinstance(key, rsa.RSAPublicKey) or key.key_size != 3072:
+            raise ValueError('key')
+    except (OSError, KeyError, ValueError, TypeError) as error:
+        raise HTTPException(503, 'OTA-Verwaltung gesperrt: Freigabe und RSA-3072-Prüfschlüssel konfigurieren') from error
+    return request.state.admin
 
 
 def identity(db, credentials):

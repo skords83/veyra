@@ -130,3 +130,12 @@ footer { margin: 1.5rem 0 2rem; font-size: .85rem; }
 #device-key { font-family: monospace; }
 #device-revoke-form .danger { margin-top: 0; }
 #devices-notice button { margin-left: .5rem; }
+
+.login-page { min-height: 100svh; display: grid; place-items: center; padding: 24px; }
+.login-panel { width: min(100%, 440px); padding: clamp(24px, 5vw, 40px); }
+.login-panel h1 { margin-top: 40px; font-size: clamp(24px, 4vw, 30px); }
+.login-panel form { display: grid; gap: 12px; margin-top: 28px; }
+.login-panel input { width: 100%; min-height: 48px; font-size: 16px; }
+.login-panel button { min-height: 48px; }
+.login-panel .status { min-height: 24px; margin: 0; }
+.login-help { margin-top: 28px; font-size: 13px; line-height: 1.6; }

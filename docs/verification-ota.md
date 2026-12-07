@@ -1,3 +1,5 @@
+> Historisches Prüfprotokoll der OTA-Einführung. Der Proxy-Auth-Vertrag wurde durch interne Sitzungen ersetzt; aktuelle Prüfung und Umstellung: [authentication.md](authentication.md).
+
 # OTA-Prüfprotokoll — 07.12.2026
 
 Lokales Repository, Branch `feature/firmware-ota`. Keine Verbindung zur produktiven Instanz, kein Deployment, kein Flashvorgang. Alle Testschlüssel waren ausschließlich temporär; der generierte private Testschlüssel und der lokal eingebundene Test-Prüfschlüssel wurden anschließend entfernt. Der abschließende normale Build ist wieder ohne produktiven Prüfschlüssel und daher OTA-gesperrt.

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Veyra · Anmelden</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script type="module" src="/static/login.js"></script>
+</head>
+<body class="login-page">
+  <main class="login-panel panel">
+    <a class="brand" href="/">Veyra<span>.</span></a>
+    <h1>Willkommen zurück.</h1>
+    <p class="muted">Melde dich an, um deinen Filamentbestand zu verwalten.</p>
+    <form id="login-form">
+      <label for="username">Benutzername</label>
+      <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="120" required autofocus>
+      <label for="password">Passwort</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" maxlength="1024" required>
+      <p class="status" role="status" aria-live="polite"></p>
+      <button class="primary" type="submit">Anmelden</button>
+    </form>
+    <p class="muted login-help">Zugang vergessen? Das Administratorkonto kann über die lokale Serverkonsole wiederhergestellt werden.</p>
+  </main>
+</body>
+</html>

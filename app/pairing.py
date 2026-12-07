@@ -20,8 +20,7 @@ class Approval(DeviceName):
 
 def pairing_routers(database):
     def enabled():
-        # Enabling explicitly acknowledges that /settings remains protected by
-        # the deployment. Origin checks alone are not administrator authentication.
+        # Administrative approval is protected by the global session guard.
         if os.getenv("VEYRA_PAIRING_ENABLED") != "1":
             raise HTTPException(503, "Kopplung ist für diese Installation nicht freigeschaltet")
 

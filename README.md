@@ -14,7 +14,7 @@ cp .env.example .env
 docker compose up -d --build --wait
 ```
 
-Die Oberfläche läuft unter `http://127.0.0.1:8787/`. `/health` prüft die Datenbankverbindung und `/docs` zeigt die API. Der API-Port ist an Loopback gebunden und PostgreSQL bleibt im Compose-Netz. Veyra verwendet in diesem Meilenstein den lokalen Rechner als Vertrauensgrenze und hat keine Konten oder Anmeldung.
+Der API-Port `http://127.0.0.1:8787` bleibt intern; Browserzugriff erfolgt über HTTPS mit `VEYRA_PUBLIC_ORIGIN`. `/health` prüft die Datenbank; `/docs` und `/openapi.json` sind deaktiviert. Vor dem ersten Zugriff das Administratorkonto lokal einrichten: [Anmeldung, Migration und Wiederherstellung](docs/authentication.md). PostgreSQL bleibt im Compose-Netz.
 
 Die Anwendung wendet SQL-Migrationen beim Start an. Das benannte Volume `pgdata` enthält den Bestand. `docker compose down` behält das Volume. Der lokale Prototyp 0.1 war ein separater Stand mit eigener Tabellenstruktur. Für diesen Entwicklungsstand ein frisches Volume verwenden. Eine Konvertierung von Prototyp-Daten ist offen.
 
@@ -24,7 +24,7 @@ Veyra veröffentlicht ein Image für `linux/amd64` unter `ghcr.io/skords83/veyra
 
 1. Wähle in Dockhand eine Docker-Umgebung auf einem AMD64-Host. Lege unter **Stacks** einen Stack namens `veyra` an und füge [compose.dockhand.yaml](compose.dockhand.yaml) in den YAML-Editor ein.
 2. Setze in den Umgebungsvariablen des Stacks ein langes, zufälliges `POSTGRES_PASSWORD`. Bei einem privaten GHCR-Paket hinterlege in Dockhand für `ghcr.io` den GitHub-Benutzernamen und einen klassischen Personal Access Token mit `read:packages`. Das GitHub-Konto braucht Lesezugriff auf das Paket. Ein öffentliches Paket lässt sich ohne Anmeldung ziehen.
-3. Deploye den Stack. Auf dem Docker-Host ist Veyra unter `http://127.0.0.1:8787/` erreichbar. Für den Zugriff von einem anderen Rechner kannst du einen SSH-Tunnel zum Docker-Host verwenden. Veyra hat keine eigene Anmeldung. Der Bestand bleibt im Stack-Volume `pgdata`.
+3. Nach Freigabe den Stack bereitstellen, HTTPS-Proxy und `VEYRA_PUBLIC_ORIGIN` konfigurieren und das Administratorkonto über die Containerkonsole einrichten ([Anleitung](docs/authentication.md)). Der Bestand bleibt im unveränderten Stack-Volume `pgdata`. Ohne Initialisierung ist die Verwaltung gesperrt.
 
 Für eine feste Version setze `VEYRA_IMAGE` auf `ghcr.io/skords83/veyra:sha-<commit-sha>-<run-id>-<run-attempt>` oder auf eine Referenz mit `@sha256:<digest>`. Um mit `latest` zu aktualisieren, aktiviere beim erneuten Deploy in Dockhand **Re-pull images** und **Force redeployment**. [Dockhand-Handbuch](https://dockhand.pro/manual/)
 
@@ -74,7 +74,10 @@ python -m venv .venv
 pip install -r requirements-dev.txt
 python -m unittest discover -s tests -v
 node --check static/app.js
-VEYRA_SQLITE_PATH=veyra-dev.sqlite uvicorn app.main:app --port 8787
+VEYRA_SQLITE_PATH=veyra-dev.sqlite python -m app.admin init
+# TLS-Zertifikat lokal bereitstellen; Ursprung ohne abschließenden Slash.
+VEYRA_SQLITE_PATH=veyra-dev.sqlite VEYRA_PUBLIC_ORIGIN=https://localhost:8787 \
+  uvicorn app.main:app --port 8787 --ssl-certfile localhost.pem --ssl-keyfile localhost-key.pem
 ```
 
 Die Tests verwenden standardmäßig temporäre SQLite-Dateien. Mit `VEYRA_TEST_POSTGRES_DSN` laufen sie gegen PostgreSQL und legen dort pro Test ein eigenes Schema an. Verwende dafür eine leere lokale Testdatenbank mit Recht zum Anlegen von Schemas. [Testprotokoll und Abnahme](docs/verification.md) · [Backup und Wiederherstellung](docs/operations.md)

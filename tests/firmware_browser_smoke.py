@@ -21,8 +21,6 @@ def main():
             def route(request_route):
                 request = request_route.request
                 headers = dict(request.headers)
-                if '/settings/firmware' in request.url:
-                    headers.update(fixture.admin)  # Simulated authenticated proxy, not browser credentials.
                 response = fixture.client.request(request.method, request.url,
                                                   headers=headers, content=request.post_data_buffer)
                 request_route.fulfill(status=response.status_code, headers=dict(response.headers), body=response.content)

@@ -63,7 +63,7 @@ class DeviceManagementTest(InventoryFixture):
                                        ('PATCH', endpoint, {'name': 'Denied'}),
                                        ('POST', endpoint + '/revoke', None)]:
                 self.call(method, path, 403, headers=headers, json=body)
-        self.call('POST', PATH, 201, headers={'Origin': 'http://testserver'}, json={'name': 'Allowed'})
+        self.call('POST', PATH, 201, headers={'Origin': 'https://testserver'}, json={'name': 'Allowed'})
         for suffix in ('/settings/devices', '/devices', '/devices/' + result['device']['id'] + '/revoke'):
             self.call('POST', '/api/devices/v1' + suffix, 404,
                       headers={'Authorization': 'Bearer ' + result['api_key']}, json={'name': 'Denied'})
