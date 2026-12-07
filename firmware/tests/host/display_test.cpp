@@ -38,6 +38,17 @@ void bounds(uint16_t color, int expectedMinX, int expectedMinY,
 }
 extern "C" void *veyra_lvgl_pool() { return pool.data(); }
 namespace veyra {
+SetupInfo testInfo{};
+SetupInfo setupInfo() { return testInfo; }
+void startWifiSetup() {
+    strcpy(testInfo.ssid, "Veyra-Demo"); strcpy(testInfo.password, "Demo-password");
+    state = ConnectionState::SetupAP;
+}
+bool beginPairing(const Settings &) {
+    testInfo = {}; strcpy(testInfo.code, "DEMO2345");
+    strcpy(testInfo.url, "https://example.org/#einstellungen/geraete/koppeln/DEMO2345");
+    state = ConnectionState::Pairing; return true;
+}
 Settings savedSettings() { return {}; }
 bool saveAndTest(const Settings &) { state = ConnectionState::Online; return true; }
 ConnectionState connectionState() { return state; }
@@ -162,6 +173,29 @@ int main() {
     tap(200, 120); check(lv_screen_active() != settings); // Editor
     tap(500, 40); check(lv_screen_active() == settings); // Cancel
     tap(620, 430); check(state == veyra::ConnectionState::Online);
+    tap(365, 430); // Pairing screen
+    auto *setup = lv_screen_active(); check(setup != settings);
+    tap(620, 430); check(state == veyra::ConnectionState::Pairing);
+    for (int i = 0; i < 10; ++i) pump();
+    lv_mem_monitor_t pairingBefore; lv_mem_monitor(&pairingBefore);
+    for (int i = 0; i < 10; ++i) {
+        tap(140, 430); check(state == veyra::ConnectionState::SetupAP);
+        tap(620, 430); check(state == veyra::ConnectionState::Pairing);
+        for (int j = 0; j < 8; ++j) pump();
+    }
+    lv_mem_monitor_t pairingAfter; lv_mem_monitor(&pairingAfter);
+    check(pairingBefore.free_size == pairingAfter.free_size);
+    printf("Pairing screen pool free: %zu bytes\n", pairingAfter.free_size);
+    FILE *qrImage = fopen("pairing.ppm", "wb"); check(qrImage);
+    fprintf(qrImage, "P6\n800 480\n255\n");
+    for (auto pixel : frame) {
+        const unsigned char rgb[] = {static_cast<unsigned char>(((pixel >> 11) & 31) * 255 / 31),
+            static_cast<unsigned char>(((pixel >> 5) & 63) * 255 / 63),
+            static_cast<unsigned char>((pixel & 31) * 255 / 31)};
+        fwrite(rgb, 1, 3, qrImage);
+    }
+    fclose(qrImage);
+    tap(690, 45); check(lv_screen_active() == settings);
     tap(690, 45); check(lv_screen_active() == home);
     lv_mem_monitor_t memory;
     lv_mem_monitor(&memory);

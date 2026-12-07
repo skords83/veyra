@@ -15,6 +15,7 @@ services:
   api:
     build: .
     environment:
+      VEYRA_PAIRING_ENABLED: ${VEYRA_PAIRING_ENABLED:-0}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     ports:
       - "127.0.0.1:${VEYRA_PORT:-8787}:8000"

@@ -78,6 +78,7 @@
       </div>
       <section id="devices-section" class="settings-section" aria-labelledby="devices-heading" hidden>
         <div class="section-head device-head"><h2 id="devices-heading">Geräte</h2>
+          <button id="pair-device" type="button">Mit Code koppeln</button>
           <button id="register-device" class="primary" type="button">＋ Filamentwaage</button></div>
         <p class="muted">Verwalte deine Filamentwaagen mit NFC und Gewichtserfassung.</p>
         <p class="muted">Druckeranbindungen sind für später vorgesehen und noch nicht verfügbar.</p>
@@ -99,6 +100,16 @@
     </section>
     <footer>Filamentdaten aus der <a href="https://openfilamentdatabase.org/">Open Filament Database</a> · <a href="/ofd-license">MIT-Lizenz</a></footer>
   </main>
+  <dialog id="pair-dialog" aria-labelledby="pair-heading">
+    <form id="pair-form">
+      <h2 id="pair-heading">Filamentwaage koppeln</h2>
+      <p class="muted">Vergleiche den Code mit dem Display deiner Waage. Bestätige nur eine Kopplung, die du selbst am Gerät gestartet hast. Der Schlüssel wird direkt an die Waage übertragen.</p>
+      <label>Kopplungscode<input name="code" required pattern="[A-Z2-9]{8}" maxlength="8" autocomplete="off" spellcheck="false"></label>
+      <label>Gerätename<input name="name" required maxlength="120" autocomplete="off" placeholder="Waage am Drucktisch"></label>
+      <p class="status" role="status"></p>
+      <div class="actions"><button type="button" data-close>Abbrechen</button><button class="primary">Gerät verbindlich koppeln</button></div>
+    </form>
+  </dialog>
   <dialog id="device-dialog" aria-labelledby="device-heading">
     <form id="device-form">
       <h2 id="device-heading">Filamentwaage registrieren</h2>

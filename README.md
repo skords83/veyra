@@ -90,3 +90,5 @@ und widerrufen. Neue API-Schlüssel werden einmalig angezeigt. Bestehende Schlü
 und Messungen bleiben bei der additiven Migration erhalten. Druckeranbindungen
 sind vorbereitet, aber noch nicht verfügbar. Bedienung, API und lokale
 Vertrauensgrenze: [Geräteverwaltung](docs/device-api.md).
+
+Waveshare-Einrichtung: [WLAN-Portal und QR-Kopplung](docs/pairing.md). Standardmäßig deaktiviert; Freischaltung setzt den geschützten Administrationszugang voraus.
