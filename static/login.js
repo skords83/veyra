@@ -13,7 +13,7 @@ form.addEventListener('submit', async event => {
     });
     const data = await response.json();
     if (!response.ok) throw Error(typeof data.detail === 'string' ? data.detail : 'Bitte Eingaben prüfen.');
-    location.replace('/');
+    location.replace('/' + location.hash);
   } catch (error) {
     status.textContent = error.message || 'Anmeldung derzeit nicht möglich.';
     form.elements.password.value = '';

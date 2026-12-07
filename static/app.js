@@ -1,7 +1,7 @@
 // Session state stays in memory; the HttpOnly cookie is managed by the browser.
 const sessionResponse = await window.fetch('/auth/session', { credentials: 'same-origin' });
 if (!sessionResponse.ok) {
-  location.replace('/login');
+  location.replace('/login' + location.hash);
   throw Error('Anmeldung erforderlich');
 }
 const adminSession = await sessionResponse.json();
@@ -12,7 +12,7 @@ async function fetch(path, options = {}) {
   }
   const response = await window.fetch(path, { ...options, headers, credentials: 'same-origin' });
   if (response.status === 401) {
-    location.replace('/login');
+    location.replace('/login' + location.hash);
     throw Error('Sitzung abgelaufen');
   }
   return response;
@@ -21,7 +21,7 @@ document.querySelector('#logout').addEventListener('click', async () => {
   try {
     const response = await fetch('/auth/logout', { method: 'POST' });
     if (!response.ok) throw Error('Abmeldung fehlgeschlagen. Bitte erneut versuchen.');
-    location.replace('/login');
+    location.replace('/login' + location.hash);
   } catch (error) { window.alert(error.message); }
 });
 
