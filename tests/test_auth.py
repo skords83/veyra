@@ -39,12 +39,20 @@ class AuthTest(InventoryFixture):
     def test_anonymous_default_deny_and_device_bearer(self):
         self.client.cookies.clear()
         for method, path in [('GET', '/products'), ('POST', '/products'), ('GET', '/spools'),
-                             ('PATCH', '/spools/unknown'), ('GET', '/settings/manufacturers'),
+                             ('PATCH', '/spools/unknown'), ('GET', '/settings/filament-brands'),
                              ('POST', '/settings/pairing/approve'), ('GET', '/settings/devices'),
                              ('GET', '/settings/firmware'), ('GET', '/static/index.html'),
                              ('GET', '/docs'), ('GET', '/openapi.json')]:
             self.call(method, path, 401)
             self.call(method, path, 403, headers={'Authorization': 'Bearer device-key'})
+        # Keep the default-deny contract checked as administrative routes grow.
+        for route in self.client.app.routes:
+            path = getattr(route, 'path', '')
+            if path.startswith(('/auth/', '/api/devices/v1/', '/api/pairing/v1/')) or path in {
+                    '/', '/login', '/health', '/ofd-license', '/static'}:
+                continue
+            for method in getattr(route, 'methods', ()):
+                self.call(method, path, 401)
         self.assertEqual(self.client.get('/', follow_redirects=False).headers['location'], '/login')
         self.assertEqual(self.client.get('/login').status_code, 200)
         self.call('GET', '/health', 200)
